@@ -38,9 +38,9 @@ These routes reuse Backend session authentication and cookie CSRF validation. Se
 
 ## Agent installation topology and Go client compatibility
 
-The current Backend schema treats each `community_servers` row as one Agent-authenticated managed server. It does not yet represent one VPS installation supervising multiple game-server instances.
+**Approved target topology (2026-12-18): one VPS/host = one Agent installation; one Agent installation = multiple managed game-server instances.** Each instance has its own `communityServerId`, process generation, lifecycle and command/audit scope. The Agent installation has a separate random `installationId` and key pair. One Agent may manage multiple game servers on the same VPS; managing servers across multiple VPSs with one Agent is out of scope.
 
-Backend branch `fix/community-agent-owner-api` now has an architecture decision record at `docs/architecture/069-community-agent-installation-identity.md`. It recommends separating Agent installation identity from managed server-instance identity, using a random installation UUID plus proof of possession, and explicitly handling disk clones. This is design only; no installation table or stable Installation ID is implemented.
+Backend branch `fix/community-agent-owner-api` records this decision in `docs/architecture/069-community-agent-installation-identity.md`. This is an approved target, not current runtime behavior. Current Backend still binds an Agent credential directly to one `community_servers` row. The target requires a parent installation record, child server records, installation-authenticated Agent requests and explicit `communityServerId` scoping for every heartbeat, poll, ACK and result operation. PostgreSQL, API, Go Agent and Manager contracts must change together. No schema migration or runtime implementation is claimed yet.
 
 The Go client on `feature/community-agent-control-plane` is incompatible with the newer Backend enrollment contract: it sends only the pairing code and expects the Backend to return the credential. Do not integrate it until it sends the client-generated credential and idempotency key and persists them securely before the first request.
 
@@ -53,7 +53,7 @@ Backend branch `fix/community-agent-owner-api` already implements idempotent enr
 - Reusing the key with a different pairing code or credential returns a conflict. Reusing a consumed pairing code with a different key does not create a second server.
 - Migration `069_community_agent_enrollment_recovery.sql` adds immutable enrollment bindings and supporting foreign keys/indexes. Its number is provisional and must be reconciled with other migration branches before application.
 
-Not implemented: a stable VPS/Agent Installation ID or duplicate-installation detection across separately issued pairing challenges. The Agent executable and protected local persistence are also not implemented. Do not claim that repeated enrollment of the same VPS is blocked. Do not use hardware fingerprints. Any future installation identity must be random, backed by proof of possession, and must not authorize ownership transfer by ID alone.
+Not implemented: the approved stable Agent Installation ID, parent/child installation topology, installation-authenticated Agent protocol, or duplicate-installation detection across separately issued pairing challenges. The Agent executable and protected local persistence are also not implemented. Do not claim that repeated enrollment of the same VPS is blocked. Do not use hardware fingerprints. Any future installation identity must be random, backed by proof of possession, and must not authorize ownership transfer by ID alone.
 
 ## Credential lifecycle contract
 

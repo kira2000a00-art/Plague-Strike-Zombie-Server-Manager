@@ -85,3 +85,7 @@ Not implemented: a stable VPS/Agent Installation ID or duplicate-installation de
 5. Verify two-account isolation, credential rotation/revocation races, lost-response retries, and real PostgreSQL 19 behavior.
 
 No production integration or successful test execution is claimed by this document.
+
+## Go transport compatibility audit (18 Dec 2026)
+
+A source-level endpoint comparison is recorded in Backend `docs/architecture/070-community-agent-v1-transport-compatibility-audit.md` (branch `fix/community-agent-owner-api`). It confirms two release blockers in the current Go transport branch: enrollment request/response shapes are obsolete, and Go expects `errorCode/message/requestId` while Backend currently emits `{ error: "..." }`. The audit also records that command-result timestamps are accepted by the HTTP handler but are not forwarded to the Store. Heartbeat, poll, ACK and the remaining result fields are structurally aligned in the reviewed source; this is not runtime test evidence. The Agent remains non-deployable until the enrollment contract, secure durable credential persistence, command journal and supervisor are implemented and tested.

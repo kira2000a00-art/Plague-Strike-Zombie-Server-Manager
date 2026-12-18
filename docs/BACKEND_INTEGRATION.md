@@ -114,3 +114,16 @@ The follow-up source audit recorded in Backend `docs/architecture/073-community-
 Before release, Backend needs a bounded, repeatable expiry worker with row locking, safe multi-replica behavior, audit outcomes distinguishing not-started from execution-unknown, and race tests against credential revoke/rotate and ACK/result. Expiry must not be represented as proof that a real game-server process was stopped. This worker is not implemented.
 The existing Backend maintenance entry point is a one-shot CLI requiring explicit `--dry-run` or `--apply`; the reviewed source does not establish automatic recurring scheduling. A future expiry worker must preserve server -> command lock order (lock a bounded set of server rows before their expired command rows), rather than locking command rows first and then servers.
 A further restart edge case is recorded in Backend audit 073: after an Agent process-generation change, an old-generation Agent cannot report a result, and a new-generation Agent cannot report a command whose `delivered_process_generation` still names the old generation. For `accepted/running` commands the delivery lease has already been cleared, so they are not redelivered. Without a reconciliation worker these commands can remain stuck indefinitely after expiry. Recovery must record execution uncertainty; it must not silently requeue a possibly executed operation or claim that the process was stopped.
+
+## Command state-transition matrix (18 Dec 2026)
+
+Backend branch `fix/community-agent-owner-api` now records the consolidated source audit in `docs/architecture/074-community-agent-command-state-transition-matrix.md`. It maps owner creation, poll delivery, ACK acceptance/rejection, running and terminal results, lazy expiry, and credential revoke/rotate cancellation. It distinguishes persisted command status from audit outcome and from execution uncertainty.
+
+Additional current-branch findings:
+- Expiry during poll/ACK/result changes command status to `expired`, but the inspected paths do not append a dedicated expiry audit event.
+- The current revoke/rotate Store classifies `queued` as `not_started` and `delivered/accepted/running` as `execution_unknown`. The revoke HTTP response currently describes only delivered/running as unknown; align this wording before release.
+- ACK/result lazy expiry is applied to the addressed command before the subsequent generation-filtered lookup. This side effect must be covered by tests and reviewed when expiry handling is redesigned.
+- A process-generation replacement can strand `accepted/running` commands: the old generation is fenced, the new generation does not match the command's delivery generation, and there is no background reconciler.
+
+Required before release: explicit expiry audit semantics, restart reconciliation that never silently retries uncertain side effects, a bounded multi-replica-safe expiry/recovery worker, and database-backed tests for every transition and race. No runtime code, migration, or database was changed by this audit; no tests were executed.
+

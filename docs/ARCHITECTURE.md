@@ -35,3 +35,7 @@ The repository currently contains only the initial React/TypeScript interface sh
 - Command allowlist, audit trail, idempotency and timeout behavior.
 - Server status and heartbeat state machine.
 - Log access, retention and redaction policy.
+
+## Community Agent protocol
+
+The v1 transport proposal is outbound HTTPS long polling. See [Community VPS Agent Protocol v1](protocol/001-community-agent-http-v1.md) and the [control-plane contract proposal](architecture/001-community-vps-agent-contract-proposal.md). These documents are specifications only; no community Agent endpoints or executable are implemented yet.

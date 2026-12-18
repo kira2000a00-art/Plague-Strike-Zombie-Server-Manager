@@ -137,3 +137,16 @@ The existing integration test covers enrollment recovery, owner isolation, crede
 
 Backend CI run #2542 for commit `5d1d247` completed with `failure`; the job log endpoint returned `404 BlobNotFound` and the job-steps endpoint returned no steps, so the failing step is unknown. A subsequent push for audit 075 created run #2544 (ID `50402494158`); it later completed with `failure`. Its `verify` job log also returned `404 BlobNotFound`, and no step details were available, so the cause remains unknown. Do not infer that a documentation commit caused the earlier failure. No workflow, runtime code, migration, database, or production service was changed by this audit.
 
+
+
+## PostgreSQL concurrency audit (18 Dec 2026)
+
+Backend branch `fix/community-agent-owner-api` now records the source-level concurrency review in `docs/architecture/076-community-agent-postgres-concurrency-audit.md`.
+
+The inspected Store methods use a common server-first locking pattern: lock the `community_servers` row, recheck the Agent credential where applicable, then lock/update command rows and append audit events. Poll, heartbeat, ACK/result, owner command creation, and credential revoke/rotate therefore serialize against each other for the same server. The cancellation helper relies on its callers already holding the parent server lock.
+
+A throughput implication is confirmed: `pollCommand` takes the server row lock before its `LIMIT 1 FOR UPDATE SKIP LOCKED` command selection. Concurrent polls for one server therefore wait on the server row; SKIP LOCKED does not make the current same-server poll path parallel.
+
+The inspected code does not establish a direct deadlock cycle among these listed methods, but this is not a proof across triggers, every repository writer, or future workers. Any expiry/recovery worker must preserve server-first locking; command-first claiming would invert the current order. Dedicated PostgreSQL tests are still needed for poll/poll, heartbeat-generation replacement races, expiry vs ACK/result, idempotent owner-command contention, multi-server independence, and worker interaction.
+
+No runtime code, workflow, migration, schema, or database was changed. No local tests were run. Production deadlock behavior and database configuration are not verified.

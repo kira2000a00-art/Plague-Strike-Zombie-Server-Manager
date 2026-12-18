@@ -36,6 +36,17 @@ These routes reuse Backend session authentication and cookie CSRF validation. Se
 | Manager live UI integration | No live owner API client or connected UI flow confirmed | Not implemented |
 | Admins, bans and live console | No complete Backend contract | Not implemented |
 
+## Enrollment recovery and identity boundary
+
+Backend branch `fix/community-agent-owner-api` already implements idempotent enrollment recovery:
+- `POST /v1/community-agent/enroll` requires `protocolVersion: "1"`, `pairingCode`, a client-persisted UUID `enrollmentIdempotencyKey`, and a client-generated `agentCredential`.
+- Agent must persist the credential and the exact retry tuple before sending the first request. The Backend stores only the pairing-code and credential SHA-256 digests.
+- A retry with the same key, pairing code and credential returns the original `communityServerId` and `credentialId`, including after the first transaction committed but its HTTP response was lost.
+- Reusing the key with a different pairing code or credential returns a conflict. Reusing a consumed pairing code with a different key does not create a second server.
+- Migration `069_community_agent_enrollment_recovery.sql` adds immutable enrollment bindings and supporting foreign keys/indexes. Its number is provisional and must be reconciled with other migration branches before application.
+
+Not implemented: a stable VPS/Agent Installation ID or duplicate-installation detection across separately issued pairing challenges. The Agent executable and protected local persistence are also not implemented. Do not claim that repeated enrollment of the same VPS is blocked. Do not use hardware fingerprints. Any future installation identity must be random, backed by proof of possession, and must not authorize ownership transfer by ID alone.
+
 ## Credential lifecycle contract
 
 - Credential secrets use the `psza_` prefix and 32 random bytes encoded as unpadded base64url.
@@ -60,7 +71,7 @@ These routes reuse Backend session authentication and cookie CSRF validation. Se
 ## Next integration gate
 
 1. Complete Backend static review and executable CI for the owner API branch.
-2. Reconcile provisional migrations 067–068 with the other Backend branches' migrations 057–066 before applying them to any shared database.
+2. Reconcile provisional migrations 067–069 with the other Backend branches' migrations 057–066 before applying them to any shared database.
 3. Complete the Agent-side secure token installation and durable command execution/reconciliation.
 4. Implement the Manager API client and UI against the released contract.
 5. Verify two-account isolation, credential rotation/revocation races, lost-response retries, and real PostgreSQL 19 behavior.

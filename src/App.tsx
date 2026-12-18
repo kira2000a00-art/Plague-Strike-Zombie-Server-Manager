@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
 import {
   Activity,
   Ban,
@@ -36,6 +37,7 @@ function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const currentSection = navigation.find((item) => item.id === section);
+  const SectionIcon = currentSection?.icon ?? LayoutDashboard;
 
   return (
     <div className="app-shell">
@@ -158,7 +160,7 @@ function App() {
           ) : (
             <section className="server-panel section-placeholder">
               <div className="empty-state">
-                <div className="empty-icon"><currentSection.icon size={23} /></div>
+                <div className="empty-icon"><SectionIcon size={23} /></div>
                 <strong>{currentSection?.label}</strong>
                 <p>This management section will be implemented after the server connection and data contracts are defined.</p>
                 <span className="empty-hint">BACKEND INTEGRATION REQUIRED</span>
@@ -177,7 +179,7 @@ function App() {
   );
 }
 
-function Metric({ icon, label, value, detail }: { icon: React.ReactNode; label: string; value: string; detail: string }) {
+function Metric({ icon, label, value, detail }: { icon: ReactNode; label: string; value: string; detail: string }) {
   return (
     <article className="metric-card">
       <div className="metric-top"><span className="metric-icon">{icon}</span><span>{label}</span></div>

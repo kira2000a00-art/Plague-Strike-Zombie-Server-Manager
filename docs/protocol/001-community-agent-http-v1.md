@@ -4,18 +4,18 @@ Status: v1 protocol contract under active implementation. Backend implementation
 
 ## 1. Transport decision
 
-Version 1 uses outbound HTTPS long polling.
+Version 1 uses outbound HTTPS polling. The current Backend implementation responds immediately; long polling is a future protocol enhancement, not an implemented behavior.
 
 - Agent initiates every connection to the configured Backend HTTPS origin.
 - TLS certificate and hostname validation are mandatory. No insecure fallback.
 - No inbound management port is opened on the VPS.
 - The Agent maintains at most one outstanding command-poll request per registered server identity.
-- Long-poll maximum wait: 25 seconds. The Agent reconnects with bounded exponential backoff and jitter after network errors.
+- Current Backend poll requests are immediate (no 25-second hold). The Agent uses a bounded polling interval and bounded exponential backoff with jitter after network errors.
 - Backend responses are bounded in size. Agent applies connect, response and total-operation timeouts.
 - HTTP/2 may be used when available, but HTTP/1.1 compatibility is retained.
 - WebSocket, MQTT and browser-to-Agent connections are out of scope for v1.
 
-The 25-second poll wait and 30-second delivery lease are initial protocol defaults, not measured performance limits. They can be adjusted after load testing.
+A 25-second long-poll wait and 30-second delivery lease are proposed enhancements only. The current Backend `main` and owner API branch do not implement either behavior. The separate `feature/community-agent-control-plane` branch contains a delivery-lease proposal, but it is not merged and its migrations conflict with other branches; do not assume that lease is available.
 
 ## 2. Base URL and versioning
 
@@ -86,11 +86,7 @@ The credential must be stored outside the repository and outside ordinary logs. 
 
 Credential revocation takes effect server-side. A 401 response means credential invalid/revoked and the Agent stops polling; it must not repeatedly retry with the same credential. A 403 means authenticated identity lacks permission for the requested protocol operation and is treated as a terminal configuration error until corrected.
 
-Credential revocation and rotation are planned owner operations, but the corresponding HTTP routes and transactional Store methods are not present in Backend `main` or the current owner API branch. Manager must not call these routes or display them as available until implemented and verified. The future contract remains:
-- `POST /v1/community-servers/{communityServerId}/agent-credential/revoke` with `{ confirm: true }`.
-- `POST /v1/community-servers/{communityServerId}/agent-credential/rotate` with `{ confirm: true }`; the replacement bearer secret is returned once.
-
-Both operations will require owner authorization. Cookie sessions will require Origin and CSRF validation.
+Credential revocation and rotation have been implemented on Backend branch `fix/community-agent-owner-api`, but are not present in Backend `main`. The exact branch-only contract is documented in section 4.2 below. Manager must not call these routes in a released build until the Backend branch has passed executable CI, review, migration reconciliation and release.
 
 ## 4.1 Owner server discovery
 
@@ -201,11 +197,11 @@ Request:
 - protocolVersion: 1 (JSON number)
 - processGeneration: UUID for the current Agent process
 
-The request may be held open for up to 25 seconds. Backend returns either:
+The current Backend responds immediately; this request is not held open. Backend returns either:
 - `commands: []` when no work is available; or
 - one command object, initially limiting v1 to one outstanding lifecycle command per server.
 
-A delivered command has a 30-second delivery lease. If the Backend does not receive an acknowledgement before the lease expires, the same command ID may be delivered again, including after the Agent process generation changes. The lease is a transport-recovery mechanism, not exactly-once execution. The Agent must durably deduplicate by `commandId` and return the previously stored state rather than execute a duplicate.
+The current Backend `main` and owner API branch do not implement a delivery lease: once a command is marked delivered, a lost poll response is not automatically redelivered. A separate feature branch contains a 30-second lease implementation, but it is not merged. Even with a lease, redelivery is not exactly-once execution; the Agent must durably deduplicate by `commandId` and reconcile an operation that may have executed before a crash.
 
 Command object:
 - commandId: globally unique opaque identifier
@@ -307,10 +303,10 @@ The Agent must validate parameters independently even after Backend validation.
 
 ## 11. Operational defaults proposed for first load test
 
-- Long-poll wait: 25 seconds.
+- Long-poll wait: 25 seconds (proposed; not implemented).
 - One outstanding poll request per Agent.
 - One outstanding lifecycle command per server.
-- Delivery lease: 30 seconds; unacknowledged commands may be redelivered with the same `commandId`.
+- Delivery lease: 30 seconds (proposed on an unmerged branch; not available on Backend `main`).
 - Bounded reconnect backoff with jitter; exact min/max values configured centrally.
 - Current Backend advertises a 15-second heartbeat interval; make it centrally configurable before production. Stale timeout remains a Backend-side policy.
 - Maximum request/response sizes and per-credential rate limits must be set before deployment and tested under load.
@@ -329,4 +325,4 @@ Before public release:
 
 ## 13. Implementation truth
 
-The Backend repository contains a partial implementation of pairing, enrollment, Agent authentication, heartbeat, long polling, command acknowledgement/results, owner command insertion and credential revocation/rotation. These paths are not yet release-verified. The Agent binary, VPS process execution, secure local credential storage, durable Agent-side command deduplication and signed server-update workflow are not implemented. No production readiness or capacity claim is made.
+Backend `main` contains partial pairing/enrollment, Agent authentication, heartbeat, immediate command polling, command acknowledgement/results and owner command Store logic. Backend branch `fix/community-agent-owner-api` adds owner server discovery, owner command HTTP routes, credential revoke/rotation, cancellation/audit transactions and related tests. Those branch-only changes have not passed executable CI and are not released. The Agent binary, VPS process execution, secure local credential storage, durable Agent-side command deduplication/reconciliation, 25-second long polling and delivery leases are not implemented on `main`. No production readiness or capacity claim is made.

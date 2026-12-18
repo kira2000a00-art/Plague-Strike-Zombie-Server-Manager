@@ -150,3 +150,18 @@ A throughput implication is confirmed: `pollCommand` takes the server row lock b
 The inspected code does not establish a direct deadlock cycle among these listed methods, but this is not a proof across triggers, every repository writer, or future workers. Any expiry/recovery worker must preserve server-first locking; command-first claiming would invert the current order. Dedicated PostgreSQL tests are still needed for poll/poll, heartbeat-generation replacement races, expiry vs ACK/result, idempotent owner-command contention, multi-server independence, and worker interaction.
 
 No runtime code, workflow, migration, schema, or database was changed. No local tests were run. Production deadlock behavior and database configuration are not verified.
+
+
+## Idempotency and uncertain-outcome recovery audit (18 Dec 2026)
+
+Backend branch `fix/community-agent-owner-api` now records the source-level review in `docs/architecture/077-community-agent-idempotency-recovery-audit.md`.
+
+The current branch has durable idempotency records for enrollment and credential rotation, and owner command creation stores a per-server idempotency key on the command. Enrollment is the only inspected operation with an explicit PostgreSQL test that simulates COMMIT succeeding while its acknowledgement is lost, then verifies that an exact retry recovers the original server and credential IDs. Rotation and owner-command tests do not establish equivalent lost-COMMIT coverage.
+
+ACK and result retries are state-based: repeating the same state can return `duplicate`, but the inspected Store does not compare a persisted request fingerprint for optional reason/result metadata. Heartbeat repeats are rejected as stale sequence rather than replaying the original response. Revoke can be repeated and returns `already_revoked`, but does not reproduce the original cancellation count.
+
+Critical current-branch gap: poll commits `queued → delivered` before returning the HTTP response. If that response is lost, later polls select only `queued` rows; the current branch has no delivery lease or redelivery path. If the Agent crashes between receipt, durable journaling, execution and result reporting, Backend cannot know whether the side effect occurred. The old branch's lease work is not present here and is at-least-once, not exactly-once.
+
+Before release, define request-fingerprint semantics for ACK/result, add lost-COMMIT tests for rotation, owner command creation, ACK and result, and implement an Agent-side durable command journal with crash-point/reconciliation tests. Do not blindly requeue a command whose execution outcome may be unknown. Rate limiting currently runs before owner-command/rotation idempotency lookup, so an otherwise exact replay can receive 429 before reaching the recovery path; clients must preserve and retry the exact tuple, and the policy should be made explicit.
+
+No runtime code, migration, schema, workflow, or database was changed. No tests were executed by this audit.

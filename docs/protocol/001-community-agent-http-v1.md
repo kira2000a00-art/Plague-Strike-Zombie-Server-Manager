@@ -33,48 +33,57 @@ Unknown major protocol versions are rejected. Additive optional fields may be in
 
 1. Owner signs in to the Manager and requests a pairing challenge for a new community server.
 2. Backend returns a short-lived challenge and displays it once.
-3. Owner runs the Agent setup command on the VPS and provides the challenge through a hidden prompt or protected stdin, never as a command-line argument.
-4. Agent redeems the challenge over TLS.
-5. Backend atomically consumes the challenge and issues an Agent credential bound to one immutable communityServerId.
-6. Agent stores the credential with restrictive OS permissions and begins heartbeat/polling.
+3. Before sending any enrollment request, Agent generates a high-entropy credential and a UUID `enrollmentIdempotencyKey`, then durably stores the pairing code, idempotency key and credential in protected local storage.
+4. Agent redeems the challenge over TLS using those exact values.
+5. Backend atomically consumes the challenge, creates the Community Server and credential, and records an immutable idempotency binding.
+6. Agent begins heartbeat/polling using the credential it already holds locally.
 
 ### POST /v1/community-agent/pairing-challenges
 
 Owner-authenticated Manager request. Cookie sessions require Origin and CSRF validation.
 
 Request:
-- serverLabel: trimmed display name, 1–80 characters
+- `serverLabel`: trimmed display name, 1–80 characters
 
 Success response:
-- challengeId
-- pairingCode: one-time secret, shown once
-- expiresAt: Backend timestamp
+- `challengeId`
+- `pairingCode`: one-time secret, shown once
+- `expiresAt`: Backend timestamp
 
 ### POST /v1/community-agent/enroll
 
 Unauthenticated except for the one-time pairing challenge.
 
-Request:
-- protocolVersion: "1"
-- pairingCode: one-time secret
+Exact request:
+- `protocolVersion`: string `"1"`
+- `pairingCode`: one-time secret matching `pszp_<43 base64url characters>`
+- `enrollmentIdempotencyKey`: UUID generated once by Agent and persisted before the first request
+- `agentCredential`: client-generated secret matching `psza_<43 base64url characters>` (32 random bytes, base64url without padding)
 
 Success response:
-- communityServerId: opaque server identifier
-- agentCredential: high-entropy bearer secret, returned once
-- credentialId: opaque credential identifier
-- protocolVersion: 1 (JSON number)
-- heartbeatIntervalSeconds: positive integer; current Backend value is 15 seconds
+- `communityServerId`
+- `credentialId`
+- `protocolVersion`: JSON number `1`
 
-Security:
-- Pairing code is generated using a cryptographically secure random generator, shown once, short-lived, single-use and rate-limited.
-- Store only a keyed digest or strong hash of the pairing code.
-- Consume it atomically; concurrent redemption attempts must yield at most one success.
-- Never log request bodies, pairing codes or issued credentials.
-- Enrollment is bound to the authenticated owner and intended server registration.
-- Enrollment response must use TLS and no redirects to a different origin.
-- Agent credential is scoped to one communityServerId and Agent API only; it cannot authenticate a user or access other servers.
+The response deliberately does **not** return `agentCredential`: Agent already generated and persisted it. Backend stores only its SHA-256 digest.
 
-Exact challenge entropy, lifetime and credential rotation cadence must be set in the Backend security configuration before release.
+### Lost-response recovery and idempotency
+
+- Retry with the exact same pairing code, `enrollmentIdempotencyKey` and `agentCredential`. Do not generate a replacement token or key for a retry.
+- Backend serializes requests by idempotency key and checks the committed enrollment record before checking whether the pairing challenge is still unused. A retry after a successful commit therefore returns the same `communityServerId` and `credentialId`, even though the challenge has been consumed.
+- The idempotency record binds the key to both the pairing-code digest and credential digest. Reusing the key with a different code or token returns `409 ENROLLMENT_IDEMPOTENCY_CONFLICT`.
+- If the credential or server has since been revoked, retry returns `409 ENROLLMENT_CREDENTIAL_SUPERSEDED`; it does not reactivate the credential.
+- A different idempotency key cannot redeem an already-consumed challenge.
+- If the Agent loses its local credential/key state before recovery, the existing token cannot be reconstructed from Backend storage. Owner must revoke the old installation/credential and create a new pairing challenge for a new enrollment. Do not attempt recovery using only a claimed server ID.
+
+Security and current limitations:
+- Pairing code is generated using a cryptographically secure random generator, shown once, short-lived (currently 600 seconds), single-use and rate-limited.
+- Pairing code and Agent credential are stored as digests only.
+- The Agent must protect and durably persist its generated credential and idempotency tuple before network transmission. The Agent binary and this local secure-storage behavior are not yet implemented.
+- Enrollment currently has no stable VPS/Agent Installation ID and no database uniqueness rule preventing the same physical/virtual VPS from being enrolled again using a newly issued pairing challenge. Do not use MAC addresses, hostnames, CPU serials or other hardware fingerprints as identity.
+- A future Installation ID must be a random client-generated UUID protected by a client-held private key or equivalent proof of possession. The ID alone must never authorize account/server takeover. Its ownership, re-pairing, snapshot-clone and multi-server-per-Agent semantics must be specified before adding a uniqueness constraint or changing the v1 wire contract.
+- Concurrent redemption of the same pairing challenge is serialized by the challenge row lock; at most one new server enrollment commits.
+- Never log request bodies, pairing codes or credentials. Enrollment uses HTTPS and must not follow redirects to a different origin.
 
 ## 4. Agent authentication
 

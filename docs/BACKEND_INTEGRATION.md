@@ -127,3 +127,13 @@ Additional current-branch findings:
 
 Required before release: explicit expiry audit semantics, restart reconciliation that never silently retries uncertain side effects, a bounded multi-replica-safe expiry/recovery worker, and database-backed tests for every transition and race. No runtime code, migration, or database was changed by this audit; no tests were executed.
 
+## CI and command lifecycle test-coverage audit (18 Dec 2026)
+
+Backend branch `fix/community-agent-owner-api` now records the workflow and test-coverage review in `docs/architecture/075-community-agent-ci-and-command-test-coverage-audit.md`.
+
+The CI workflow `.github/workflows/ci.yml` runs on pushes to the working branch, provisions PostgreSQL 19, exports `DATABASE_URL`, then runs `npm ci`, typecheck, production build and `npm test` (`tsx --test src/*.test.ts)). The PostgreSQL Community Agent integration test is guarded by `skip: !DATABASE_URL`; the workflow supplies the variable, so it should not be skipped if the service setup succeeds. This does not prove that the test ran in the failed CI attempt.
+
+The existing integration test covers enrollment recovery, owner isolation, credential rotation/revocation, one poll delivery, and selected ACK/result races. It does not yet directly cover the complete command lifecycle: rejection, terminal success/failure, duplicate ACK/result, illegal transitions, expiry, process-generation recovery, or lease redelivery. Several cancellation race assertions accept either winner without fully asserting final state and audit outcome; strengthen these to verify a single coherent persisted result.
+
+Backend CI run #2542 for the latest audit commit completed with `failure`; the job log endpoint returned `404 BlobNotFound`, so the failing step is unknown. Do not infer that the documentation commit caused the failure. No workflow, runtime code, migration, database, or production service was changed by this audit.
+

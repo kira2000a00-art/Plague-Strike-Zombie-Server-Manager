@@ -1,40 +1,50 @@
 # Backend integration boundary
 
-## Existing Backend repository
+## Repositories
 
-The current Backend is maintained separately in `kira2000a00-art/Plague-Strike-Server`.
+- Backend: `kira2000a00-art/Plague-Strike-Server`
+- Server Manager: `kira2000a00-art/Plague-Strike-Zombie-Server-Manager`
 
-Its existing community directory implementation includes:
+The public Community Server Directory and the authenticated owner control plane are separate APIs. A public directory record is never proof of ownership.
 
-- normalized public server records in `src/contracts.ts`;
-- directory filtering and sorting in `src/directory.ts`;
-- read-only HTTP routes `GET /v1/servers` and `GET /v1/servers/status` in `src/http-handler.ts`;
-- refresh orchestration and snapshot storage described in the Backend README.
+## Current implementation status
 
-The public directory API is a browser/discovery data source. It is **not** an authenticated owner control API.
+The Backend `main` branch contains a partial Community Agent control plane:
+- owner pairing challenge creation and Agent enrollment;
+- Agent heartbeat, command polling, ACK and result routes;
+- PostgreSQL-backed server, credential, command and audit records.
 
-## Important separation
+Backend branch `fix/community-agent-owner-api` contains additional, not-yet-merged owner routes:
+- `GET /v1/community-servers`;
+- `GET /v1/community-servers/{communityServerId}`;
+- `POST /v1/community-servers/{communityServerId}/commands`;
+- `POST /v1/community-servers/{communityServerId}/agent-credential/revoke`;
+- `POST /v1/community-servers/{communityServerId}/agent-credential/rotate`.
 
-The Backend architecture explicitly separates:
+These routes reuse Backend session authentication and cookie CSRF validation. Server ownership is checked in PostgreSQL using the authenticated account ID; it is never accepted from request JSON.
 
-1. **Official Dedicated Server fleet** — matchmaking allocations and official match lifecycle.
-2. **Community Server Directory** — public discovery of community-operated servers.
-3. **Server Manager control plane** — owner authentication, server ownership, VPS Agent pairing, status/telemetry and authorized administrative commands.
-
-The third area is the responsibility of this Server Manager project and requires new, reviewed contracts. It must not be inferred from the public directory routes.
-
-## Current integration status
-
-| Capability | Existing evidence | Server Manager status |
+| Capability | Current evidence | Status |
 |---|---|---|
-| Public community server listing | `GET /v1/servers` | Not connected |
-| Directory status | `GET /v1/servers/status` | Not connected |
-| Owner sign-in / session | Backend has account/session modules | No owner-role contract confirmed |
-| Community server ownership binding | Not confirmed in inspected directory contract | Not implemented |
-| VPS Agent enrollment / pairing | Not confirmed as an implemented community-manager flow | Not implemented |
-| Agent heartbeat and telemetry for community servers | Not confirmed in inspected directory API | Not implemented |
-| Start / stop / restart / update commands for community servers | Not confirmed | Not implemented |
-| Admins, bans and live console for community servers | Not confirmed | Not implemented |
+| Public server directory | Backend `GET /v1/servers`, `GET /v1/servers/status` | Exists separately |
+| Owner session and CSRF | Backend session runtime injected into owner handler | Branch-only integration |
+| Agent pairing/enrollment | Backend Community Agent handler and migrations 055–056 | Partial on `main` |
+| Agent heartbeat/poll/ACK/result | Backend Community Agent handler and Store | Partial on `main` |
+| Owner server list/detail | Owner-scoped PostgreSQL queries and GET routes | Branch-only |
+| Start/stop/restart/status commands | Owner API + transactional command Store | Branch-only |
+| Credential revoke/rotation | Atomic Store transactions, audit events and idempotent rotation | Branch-only |
+| Agent local supervisor, durable journal and command executor | Not present in audited Backend `main` | Not implemented |
+| Manager live UI integration | No live owner API client or connected UI flow confirmed | Not implemented |
+| Admins, bans and live console | No complete Backend contract | Not implemented |
+
+## Credential lifecycle contract
+
+- Credential secrets use the `psza_` prefix and 32 random bytes encoded as unpadded base64url.
+- The Manager generates rotation tokens with browser Web Crypto and sends them only over HTTPS.
+- Backend persists SHA-256 digests, never plaintext tokens.
+- A rotation retry must reuse the same token and `Idempotency-Key`; a different token with the same key is a conflict.
+- Credential rotation and revocation lock the owning server row, revoke the old credential, cancel active commands, and write audit records in one transaction.
+- A queued command is recorded as not started. A delivered, accepted or running command is cancelled with an `execution_unknown` audit outcome because the Backend cannot prove that the operation did not already execute.
+- A credential change does not delete or revoke the Community Server record.
 
 ## Integration rules
 
@@ -43,12 +53,16 @@ The third area is the responsibility of this Server Manager project and requires
 - Do not treat a public directory record or Steam server-list record as proof of server ownership.
 - Do not send privileged commands directly from the browser to a VPS.
 - Do not display simulated online status, player counts, CPU, memory or command success.
-- The Backend must authenticate the owner, authorize access to the exact server, record an audit event and relay a narrowly scoped command to an authenticated Agent.
-- Agent enrollment must use a short-lived, single-use pairing flow; the exact protocol must be designed and reviewed before implementation.
-- Any new Backend endpoints or database changes belong in the Backend repository, with its own architecture update, migrations and tests. They are not to be silently duplicated here.
+- The Backend must authenticate the owner, authorize the exact server, record an audit event and relay only allowlisted commands to an authenticated Agent.
+- Do not mark the Agent control plane release-ready until the local Agent supervisor, secure credential storage, durable command journal, executor, recovery and end-to-end tests exist.
+- Do not connect the Manager UI to these endpoints until the Backend branch has passed CI/review and has been released.
 
-## Next implementation gate
+## Next integration gate
 
-Before connecting the UI to live data, inspect the Backend's current HTTP router and session contracts, then propose a dedicated community-owner/Agent control-plane contract. The contract must specify identity, ownership, roles, pairing, heartbeat, command allowlist, acknowledgements, audit events, replay protection, timeouts and revocation.
+1. Complete Backend static review and executable CI for the owner API branch.
+2. Reconcile provisional migrations 067–068 with the other Backend branches' migrations 057–066 before applying them to any shared database.
+3. Complete the Agent-side secure token installation and durable command execution/reconciliation.
+4. Implement the Manager API client and UI against the released contract.
+5. Verify two-account isolation, credential rotation/revocation races, lost-response retries, and real PostgreSQL 19 behavior.
 
-No production integration is claimed by this document.
+No production integration or successful test execution is claimed by this document.

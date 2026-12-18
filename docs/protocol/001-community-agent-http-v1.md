@@ -27,6 +27,12 @@ Content type: application/json; charset=utf-8.
 
 Unknown major protocol versions are rejected. Additive optional fields may be introduced within v1; changing field meaning or required fields requires a new protocol version.
 
+## 2.1 Agent implementation compatibility gate
+
+The Go transport client currently present on Backend branch `feature/community-agent-control-plane` is an older, incompatible enrollment implementation. It sends only `protocolVersion` and `pairingCode`, and expects Backend to return `agentCredential`. The current Backend owner API branch instead requires a client-generated `enrollmentIdempotencyKey` and `agentCredential` in the request, and does not return the secret.
+
+Do not integrate or release that Go client until its request/response types and tests are updated to this RFC. The Go module also lacks durable enrollment state, protected credential storage and command deduplication; transport tests alone do not make it deployable.
+
 ## 3. Enrollment
 
 ### Owner workflow

@@ -165,3 +165,16 @@ Critical current-branch gap: poll commits `queued → delivered` before returnin
 Before release, define request-fingerprint semantics for ACK/result, add lost-COMMIT tests for rotation, owner command creation, ACK and result, and implement an Agent-side durable command journal with crash-point/reconciliation tests. Do not blindly requeue a command whose execution outcome may be unknown. Rate limiting currently runs before owner-command/rotation idempotency lookup, so an otherwise exact replay can receive 429 before reaching the recovery path; clients must preserve and retry the exact tuple, and the policy should be made explicit.
 
 No runtime code, migration, schema, workflow, or database was changed. No tests were executed by this audit.
+
+
+## Durable Agent command journal and crash-recovery audit (18 Dec 2026)
+
+Backend branch `fix/community-agent-owner-api` records the source-level review in `docs/architecture/078-community-agent-durable-command-journal-crash-recovery-audit.md`. The Go package on `feature/community-agent-control-plane` is transport-only: its README and inspected files contain no secure credential persistence, command journal, process supervisor, executor, restart recovery or duplicate execution prevention. Its tests cover HTTP transport and validation, not persistence or crash recovery.
+
+The proposed Agent contract requires a durable journal keyed by `commandId`, explicit child `communityServerId` scope, immutable payload hash, durable ACK/result outbox, per-child process generation and stable process identity. The Agent must persist a validated command before ACK accepted, persist execution intent before invoking the supervisor, and persist terminal results before sending them. Duplicate command IDs with conflicting payloads must be quarantined.
+
+A journal alone cannot guarantee exactly-once process side effects because local storage and OS process execution are not one atomic transaction. Supported start/stop/restart operations should converge toward desired process state with phase tracking and restart reconciliation. If evidence cannot establish whether an operation occurred, preserve `execution_unknown`; do not blindly repeat it.
+
+A critical transport gap remains: if poll commits delivery but its HTTP response is lost before the Agent receives or journals the command, the current owner API branch has no lease/redelivery path. The old feature branch's 30-second lease is at-least-once and retains the same command ID; it still requires Agent deduplication. The approved one-installation-per-VPS / many-child-server topology must be the basis of the eventual journal and protocol, not the old one-credential-per-server model.
+
+No Agent or Backend runtime code, migration, schema, workflow, or database was changed by this audit. No tests were executed.

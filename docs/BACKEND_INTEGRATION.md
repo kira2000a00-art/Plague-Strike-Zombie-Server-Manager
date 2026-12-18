@@ -36,6 +36,14 @@ These routes reuse Backend session authentication and cookie CSRF validation. Se
 | Manager live UI integration | No live owner API client or connected UI flow confirmed | Not implemented |
 | Admins, bans and live console | No complete Backend contract | Not implemented |
 
+## Agent installation topology and Go client compatibility
+
+The current Backend schema treats each `community_servers` row as one Agent-authenticated managed server. It does not yet represent one VPS installation supervising multiple game-server instances.
+
+Backend branch `fix/community-agent-owner-api` now has an architecture decision record at `docs/architecture/069-community-agent-installation-identity.md`. It recommends separating Agent installation identity from managed server-instance identity, using a random installation UUID plus proof of possession, and explicitly handling disk clones. This is design only; no installation table or stable Installation ID is implemented.
+
+The Go client on `feature/community-agent-control-plane` is incompatible with the newer Backend enrollment contract: it sends only the pairing code and expects the Backend to return the credential. Do not integrate it until it sends the client-generated credential and idempotency key and persists them securely before the first request.
+
 ## Enrollment recovery and identity boundary
 
 Backend branch `fix/community-agent-owner-api` already implements idempotent enrollment recovery:

@@ -1,6 +1,6 @@
 # Community VPS Agent Protocol v1 — RFC
 
-Status: concrete protocol proposal for review. Not implemented. This RFC applies only to owner-operated Community Dedicated Servers, never to the official matchmaking fleet.
+Status: v1 protocol contract under active implementation. Backend implementation is partial and not release-ready; the Agent binary is not implemented. This RFC applies only to owner-operated Community Dedicated Servers, never to the official matchmaking fleet.
 
 ## 1. Transport decision
 
@@ -21,7 +21,7 @@ The 25-second poll wait is a protocol proposal, not a measured performance resul
 
 The production origin is supplied by the signed/verified Agent installation configuration and must use HTTPS. No production hostname is fixed in this RFC.
 
-All routes are prefixed with /v1/community-agent.
+Agent routes are prefixed with /v1/community-agent. Owner control routes use /v1/community-servers/{communityServerId}.
 
 Content type: application/json; charset=utf-8.
 
@@ -38,6 +38,18 @@ Unknown major protocol versions are rejected. Additive optional fields may be in
 5. Backend atomically consumes the challenge and issues an Agent credential bound to one immutable communityServerId.
 6. Agent stores the credential with restrictive OS permissions and begins heartbeat/polling.
 
+### POST /v1/community-agent/pairing-challenges
+
+Owner-authenticated Manager request. Cookie sessions require Origin and CSRF validation.
+
+Request:
+- serverLabel: trimmed display name, 1–80 characters
+
+Success response:
+- challengeId
+- pairingCode: one-time secret, shown once
+- expiresAt: Backend timestamp
+
 ### POST /v1/community-agent/enroll
 
 Unauthenticated except for the one-time pairing challenge.
@@ -50,8 +62,8 @@ Success response:
 - communityServerId: opaque server identifier
 - agentCredential: high-entropy bearer secret, returned once
 - credentialId: opaque credential identifier
-- credentialExpiresAt: timestamp, if credentials are expiring
-- heartbeatIntervalSeconds: server-configured positive integer
+- protocolVersion: 1 (JSON number)
+- heartbeatIntervalSeconds: positive integer; current Backend value is 15 seconds
 
 Security:
 - Pairing code is generated using a cryptographically secure random generator, shown once, short-lived, single-use and rate-limited.
@@ -73,6 +85,12 @@ Authorization: Bearer <agentCredential>
 The credential must be stored outside the repository and outside ordinary logs. The Backend resolves communityServerId from the credential record; it must ignore any client-supplied owner ID or identity override.
 
 Credential revocation takes effect server-side. A 401 response means credential invalid/revoked and the Agent stops polling; it must not repeatedly retry with the same credential. A 403 means authenticated identity lacks permission for the requested protocol operation and is treated as a terminal configuration error until corrected.
+
+Owner credential management is performed through the authenticated Manager Backend, never directly against the Agent:
+- `POST /v1/community-servers/{communityServerId}/agent-credential/revoke` with `{ confirm: true }`.
+- `POST /v1/community-servers/{communityServerId}/agent-credential/rotate` with `{ confirm: true }`; the replacement bearer secret is returned once.
+
+Both operations require owner authorization. Cookie sessions require Origin and CSRF validation.
 
 ## 5. Heartbeat
 
@@ -111,9 +129,8 @@ The Agent must not submit hostnames, OS usernames, filesystem paths, SSH credent
 ### POST /v1/community-agent/commands/poll
 
 Request:
-- protocolVersion
-- processGeneration
-- lastAcknowledgedSequence: optional unsigned integer
+- protocolVersion: 1 (JSON number)
+- processGeneration: UUID for the current Agent process
 
 The request may be held open for up to 25 seconds. Backend returns either:
 - commands: [] when no work is available; or
@@ -122,7 +139,8 @@ The request may be held open for up to 25 seconds. Backend returns either:
 Command object:
 - commandId: globally unique opaque identifier
 - communityServerId
-- operation: server.start | server.stop | server.restart | server.update | server.status.refresh
+- operation: server.start | server.stop | server.restart | server.status.refresh
+- `server.update` is reserved but disabled in v1 until signed artifact verification and rollback are implemented; Backend does not accept it from owners or dispatch it
 - issuedAt: Backend timestamp
 - expiresAt: Backend timestamp
 - idempotencyKey
@@ -133,7 +151,21 @@ Backend must never send arbitrary shell text, executable paths or scripts. The A
 
 Lifecycle commands for one server are serialized. A conflicting command is not dispatched while another lifecycle command is accepted/running.
 
-## 7. Acknowledgement and result
+## 7. Owner commands, acknowledgement and result
+
+### POST /v1/community-servers/{communityServerId}/commands
+
+Owner-authenticated Manager request. Requires an `Idempotency-Key` header (1–128 characters).
+
+Request:
+- operation: server.start | server.stop | server.restart | server.status.refresh
+- parameters: optional object; empty for start/status.refresh, `{ gracefulTimeoutSeconds: integer }` for stop/restart, constrained to 1–120
+
+Success response:
+- commandId
+- status: queued | existing
+
+Reusing the same idempotency key with the same operation and parameters returns the existing command. Reusing it with different content returns 409. The Backend verifies server ownership before inserting the command.
 
 ### POST /v1/community-agent/commands/{commandId}/ack
 
@@ -175,7 +207,7 @@ Expected HTTP handling:
 - 401: credential invalid/revoked; stop and require re-enrollment.
 - 403: operation/protocol forbidden; stop command processing and report configuration error.
 - 409: stale generation, sequence conflict or command state conflict; reconcile with Backend before retry.
-- 429: rate limited; respect Retry-After.
+- 429: rate limited; respect `Retry-After` (current Backend sends 60 seconds).
 - 5xx/network timeout: retry with bounded exponential backoff and jitter.
 
 No error body may contain secrets, stack traces, raw environment variables or filesystem contents.
@@ -208,23 +240,21 @@ The Agent must validate parameters independently even after Backend validation.
 - One outstanding poll request per Agent.
 - One outstanding lifecycle command per server.
 - Bounded reconnect backoff with jitter; exact min/max values configured centrally.
-- Heartbeat interval and stale timeout are Backend configuration, not hardcoded assumptions in the UI.
+- Current Backend advertises a 15-second heartbeat interval; make it centrally configurable before production. Stale timeout remains a Backend-side policy.
 - Maximum request/response sizes and per-credential rate limits must be set before deployment and tested under load.
 
 These are starting defaults, not proven capacity limits.
 
 ## 12. Release gates
 
-Before implementation:
-1. Confirm Backend owner authentication/session contract and ownership data model.
-2. Add community Agent credential storage, enrollment, revocation and rotation in Backend.
-3. Add schema validation and rate limiting to all Agent endpoints.
-4. Add durable command queue, idempotency constraints, audit log and command state transitions.
-5. Add integration tests for concurrent enrollment, replay, duplicate commands, stale generations, revocation and timeouts.
-6. Implement Agent secret storage and durable command deduplication on supported OS.
-7. Define signed server update artifacts and rollback before enabling server.update.
-8. Load-test long polling, heartbeats and command dispatch before publishing performance claims.
+Before public release:
+1. Complete protocol/implementation parity and resolve remaining release blockers.
+2. Run migrations and integration tests against PostgreSQL 19, including concurrent enrollment, replay, duplicate commands, stale generations, revocation and disconnect timeouts.
+3. Implement the Agent binary with secure credential storage, process supervision and durable command deduplication on supported OS.
+4. Enforce the same command parameter schemas independently in the Agent.
+5. Define signed server update artifacts and rollback before enabling server.update.
+6. Load-test long polling, heartbeats and command dispatch before publishing performance claims.
 
 ## 13. Implementation truth
 
-This RFC is a protocol specification proposal only. No endpoint, credential, Agent binary, VPS command execution or live Backend integration is implemented by this document.
+The Backend repository contains a partial implementation of pairing, enrollment, Agent authentication, heartbeat, long polling, command acknowledgement/results, owner command insertion and credential revocation/rotation. These paths are not yet release-verified. The Agent binary, VPS process execution, secure local credential storage, durable Agent-side command deduplication and signed server-update workflow are not implemented. No production readiness or capacity claim is made.

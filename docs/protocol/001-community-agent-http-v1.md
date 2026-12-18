@@ -15,7 +15,7 @@ Version 1 uses outbound HTTPS long polling.
 - HTTP/2 may be used when available, but HTTP/1.1 compatibility is retained.
 - WebSocket, MQTT and browser-to-Agent connections are out of scope for v1.
 
-The 25-second poll wait is a protocol proposal, not a measured performance result. It can be adjusted after load testing.
+The 25-second poll wait and 30-second delivery lease are initial protocol defaults, not measured performance limits. They can be adjusted after load testing.
 
 ## 2. Base URL and versioning
 
@@ -97,7 +97,7 @@ Both operations require owner authorization. Cookie sessions require Origin and 
 ### POST /v1/community-agent/heartbeat
 
 Request:
-- protocolVersion
+- protocolVersion: 1 (JSON number)
 - agentVersion
 - processGeneration: new random UUID each Agent process start
 - sequence: monotonically increasing unsigned integer within that generation
@@ -111,7 +111,7 @@ Request:
 Response:
 - accepted: true
 - serverTime: Backend timestamp
-- nextHeartbeatSeconds: positive server-configured integer
+- nextHeartbeatSeconds: positive integer; current Backend value is 15 seconds
 - commandPollAfterSeconds: non-negative integer
 
 Backend rules:
@@ -133,8 +133,10 @@ Request:
 - processGeneration: UUID for the current Agent process
 
 The request may be held open for up to 25 seconds. Backend returns either:
-- commands: [] when no work is available; or
+- `commands: []` when no work is available; or
 - one command object, initially limiting v1 to one outstanding lifecycle command per server.
+
+A delivered command has a 30-second delivery lease. If the Backend does not receive an acknowledgement before the lease expires, the same command ID may be delivered again, including after the Agent process generation changes. The lease is a transport-recovery mechanism, not exactly-once execution. The Agent must durably deduplicate by `commandId` and return the previously stored state rather than execute a duplicate.
 
 Command object:
 - commandId: globally unique opaque identifier
@@ -145,7 +147,7 @@ Command object:
 - expiresAt: Backend timestamp
 - idempotencyKey
 - parameters: operation-specific object, strictly schema-validated
-- protocolVersion
+- protocolVersion: 1 (JSON number)
 
 Backend must never send arbitrary shell text, executable paths or scripts. The Agent must reject unknown operations and unknown required parameters.
 
@@ -239,6 +241,7 @@ The Agent must validate parameters independently even after Backend validation.
 - Long-poll wait: 25 seconds.
 - One outstanding poll request per Agent.
 - One outstanding lifecycle command per server.
+- Delivery lease: 30 seconds; unacknowledged commands may be redelivered with the same `commandId`.
 - Bounded reconnect backoff with jitter; exact min/max values configured centrally.
 - Current Backend advertises a 15-second heartbeat interval; make it centrally configurable before production. Stale timeout remains a Backend-side policy.
 - Maximum request/response sizes and per-credential rate limits must be set before deployment and tested under load.

@@ -86,11 +86,34 @@ The credential must be stored outside the repository and outside ordinary logs. 
 
 Credential revocation takes effect server-side. A 401 response means credential invalid/revoked and the Agent stops polling; it must not repeatedly retry with the same credential. A 403 means authenticated identity lacks permission for the requested protocol operation and is treated as a terminal configuration error until corrected.
 
-Owner credential management is performed through the authenticated Manager Backend, never directly against the Agent:
+Credential revocation and rotation are planned owner operations, but the corresponding HTTP routes and transactional Store methods are not present in Backend `main` or the current owner API branch. Manager must not call these routes or display them as available until implemented and verified. The future contract remains:
 - `POST /v1/community-servers/{communityServerId}/agent-credential/revoke` with `{ confirm: true }`.
 - `POST /v1/community-servers/{communityServerId}/agent-credential/rotate` with `{ confirm: true }`; the replacement bearer secret is returned once.
 
-Both operations require owner authorization. Cookie sessions require Origin and CSRF validation.
+Both operations will require owner authorization. Cookie sessions will require Origin and CSRF validation.
+
+## 4.1 Owner server discovery
+
+The Manager uses the authenticated owner API; it must not query the Community Agent directly.
+
+### GET /v1/community-servers?limit=50
+
+- Requires an authenticated user session.
+- `limit` is optional, defaults to 50, and must be an integer from 1 through 100.
+- The response is `{ "servers": [...] }`.
+- Each list item contains: `communityServerId`, `displayName`, `createdAt`, `lastSeenAt`, `agentVersion`, `protocolVersion`, `processState`, `build`, `map`, `mode`, `playerCount`, `cpuPercent`, `memoryBytes`, and `diskFreeBytes`.
+- Only non-revoked servers owned by the authenticated account are listed.
+- The Backend must derive the account ID from the session, never from query parameters or request JSON.
+
+### GET /v1/community-servers/{communityServerId}
+
+- Requires an authenticated user session.
+- The Backend applies the same owner predicate as the list endpoint.
+- A server not owned by the authenticated account is returned as `404 COMMUNITY_SERVER_NOT_FOUND`, not disclosed as belonging to another account.
+- The response is `{ "server": { ... } }`; detail fields match the list fields and include `credentialStatus: active | revoked | missing`.
+- A revoked server remains visible through detail so the owner can inspect its state; it is omitted from the active list.
+
+Implementation status: these read endpoints have been added on Backend branch `fix/community-agent-owner-api`; they are not yet merged into Backend `main`. Manager must treat them as unavailable until that branch is reviewed, tested and released.
 
 ## 5. Heartbeat
 

@@ -115,6 +115,52 @@ The Manager uses the authenticated owner API; it must not query the Community Ag
 
 Implementation status: these read endpoints have been added on Backend branch `fix/community-agent-owner-api`; they are not yet merged into Backend `main`. Manager must treat them as unavailable until that branch is reviewed, tested and released.
 
+## 4.2 Agent credential lifecycle
+
+Credential operations are owner-only Backend routes. The Manager must never call the VPS Agent directly.
+
+### POST /v1/community-servers/{communityServerId}/agent-credential/revoke
+
+Request body:
+
+```json
+{ "confirm": true }
+```
+
+- Requires an authenticated owner session.
+- Cookie sessions require an exact allowlisted HTTPS Origin and CSRF proof.
+- Repeated revocation is safe and returns `revoked` or `already_revoked`.
+- The credential is revoked in PostgreSQL. The Community Server record itself is not deleted or revoked.
+- Queued, delivered, accepted, and running commands are terminalized as cancelled in the same transaction.
+- For queued commands the audit outcome is `not_started`. For delivered/accepted/running commands it is `execution_unknown`: credential revocation cannot prove that an operation did not already execute.
+- The response includes `cancelledCommands` and `activeCommandOutcome: unknown_for_delivered_or_running`.
+
+### POST /v1/community-servers/{communityServerId}/agent-credential/rotate
+
+Request headers:
+- `Idempotency-Key`: required, 1–128 characters matching `[A-Za-z0-9._:-]`.
+
+Request body:
+
+```json
+{
+  "confirm": true,
+  "agentCredential": "psza_<43 base64url characters>"
+}
+```
+
+- The Manager generates `agentCredential` using the browser Web Crypto API (`crypto.getRandomValues`, 32 random bytes, base64url without padding, prefixed with `psza_`).
+- The Manager retains the plaintext token locally until the operation is acknowledged and the owner has copied it to the Agent installation.
+- Backend stores only the SHA-256 digest; it never stores the plaintext credential.
+- A retry must reuse the exact same token and Idempotency-Key. The Backend returns the existing credential result if the credential remains active.
+- Reusing the same key with a different token returns `409 IDEMPOTENCY_KEY_CONFLICT`.
+- If a later rotation has superseded the token, a retry returns `409 ROTATION_CREDENTIAL_SUPERSEDED`; the Manager must generate a new token and key.
+- Rotation revokes the previous credential, creates the replacement, cancels active commands, and writes audit events in one transaction.
+- A successful first rotation returns HTTP 201; an idempotent retry returns HTTP 200.
+- Never place the token in URLs, logs, analytics, telemetry, or persistent browser storage. Display it only as a one-time secret for installation.
+
+The Backend implementation is on branch `fix/community-agent-owner-api`, not yet merged into `main`. These routes must be treated as unavailable until the branch is reviewed, tested, and released.
+
 ## 5. Heartbeat
 
 ### POST /v1/community-agent/heartbeat

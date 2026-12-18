@@ -17,7 +17,7 @@ The public Server Directory is read-only discovery data. A SteamID/server listin
 - VPS Agent: machine-side executor. It authenticates as one registered community server and accepts only Backend-authorized, narrowly scoped operations.
 - Game server process: local child process controlled by the Agent through a documented host adapter. The Agent must not expose an unauthenticated local admin port.
 
-All network communication must use authenticated TLS. The Agent should initiate outbound connections so a VPS owner does not need to expose a management port to the public internet. The transport (outbound HTTPS polling versus a persistent authenticated channel) remains an explicit design decision and must be evaluated before implementation.
+All network communication uses authenticated TLS. The selected v1 transport proposal is outbound HTTPS long polling, specified in [Community Agent HTTP Protocol v1](../protocol/001-community-agent-http-v1.md). The Agent initiates connections; no inbound management port is required on the VPS. This is a design decision for v1, subject to implementation review and load testing.
 
 ## 3. Pairing and identity lifecycle
 
@@ -39,7 +39,7 @@ Security requirements:
 - Unpair/revoke must invalidate the credential server-side; the Agent must fail closed when its credential is rejected.
 - Do not request or store the VPS root password, SSH password or cloud-provider credentials.
 
-Exact code format, expiry, credential format, rotation policy and local secret-storage implementation remain to be specified in the implementation RFC.
+Exact pairing-code entropy/lifetime, credential format and rotation cadence must be fixed in Backend security configuration before implementation. The HTTP enrollment exchange is specified in [Community Agent HTTP Protocol v1](../protocol/001-community-agent-http-v1.md).
 
 ## 4. Agent registration and heartbeat
 

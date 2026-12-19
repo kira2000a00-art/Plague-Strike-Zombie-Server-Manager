@@ -196,6 +196,10 @@ Success response:
 
 Reusing the same idempotency key with the same operation and parameters returns the existing command. Reusing it with different content returns 409. The Backend verifies server ownership before inserting the command.
 
+### GET /v1/community-servers/{communityServerId}/commands/{commandId}
+
+Owner-authenticated status read. Returns `command` with commandId, operation, parameters, status, resultCode, safeMessage, createdAt, expiresAt, deliveredAt, startedAt and completedAt. The Backend verifies that the authenticated account owns the server; a command belonging to another account is returned as 404. The route accepts no query parameters.
+
 ### POST /v1/community-agent/commands/{commandId}/ack
 
 Request:

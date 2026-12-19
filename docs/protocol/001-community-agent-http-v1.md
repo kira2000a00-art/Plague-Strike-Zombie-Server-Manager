@@ -271,4 +271,4 @@ Before public release:
 
 ## 13. Implementation truth
 
-The Backend repository contains a partial implementation of pairing, enrollment, Agent authentication, heartbeat, long polling, command acknowledgement/results, owner command insertion and credential revocation/rotation. These paths are not yet release-verified. The Agent binary, VPS process execution, secure local credential storage, durable Agent-side command deduplication and signed server-update workflow are not implemented. No production readiness or capacity claim is made.
+The Backend repository contains a partial implementation of pairing, enrollment, Agent authentication, heartbeat, long polling, command acknowledgement/results and owner command persistence. Backend PR #88 adds the publicListing heartbeat extension, owner lifecycle command HTTP route, and owner Agent credential revoke/rotate routes; these changes remain in a draft PR and are not released or production-verified. The Agent binary, VPS process execution, secure local credential storage, durable Agent-side command deduplication and signed server-update workflow are not implemented. No production readiness or capacity claim is made.

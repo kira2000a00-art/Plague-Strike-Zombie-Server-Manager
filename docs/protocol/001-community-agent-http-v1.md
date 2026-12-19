@@ -84,7 +84,7 @@ Authorization: Bearer <agentCredential>
 
 The credential must be stored outside the repository and outside ordinary logs. The Backend resolves communityServerId from the credential record; it must ignore any client-supplied owner ID or identity override.
 
-Credential revocation takes effect server-side. A 401 response means credential invalid/revoked and the Agent stops polling; it must not repeatedly retry with the same credential. A 403 means authenticated identity lacks permission for the requested protocol operation and is treated as a terminal configuration error until corrected.
+Credential revocation takes effect server-side and immediately disables public listing. A 401 response means credential invalid/revoked and the Agent stops polling; it must not repeatedly retry with the same credential. A 403 means authenticated identity lacks permission for the requested protocol operation and is treated as a terminal configuration error until corrected.
 
 Owner credential management is performed through the authenticated Manager Backend, never directly against the Agent:
 - `POST /v1/community-servers/{communityServerId}/agent-credential/revoke` with `{ confirm: true }`.
@@ -175,7 +175,7 @@ Each server record includes:
 - createdAt and revokedAt;
 - Agent version and Dedicated Server process state;
 - server build, current map/mode and player count when available;
-- lastSeenAt and heartbeatFresh;
+- lastSeenAt, heartbeatFresh and agentCredentialActive (boolean only; no credential material);
 - publicListing configuration (enabled, address, game/query ports, capacity, region, password protection and tags).
 
 The response must never include Agent credentials, token digests or other authentication material. The list is owner-scoped by the authenticated account; a public directory listing is not an ownership mechanism.

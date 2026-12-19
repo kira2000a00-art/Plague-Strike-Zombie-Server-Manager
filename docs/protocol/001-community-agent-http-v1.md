@@ -107,6 +107,17 @@ Request:
 - currentMode: optional bounded string, only from a trusted game-server adapter
 - playerCount: optional integer with validated bounds, only from a trusted game-server adapter
 - telemetry: optional CPU/memory/disk measurements, only when enabled
+- publicListing: optional public-directory configuration object. When present, it contains:
+  - enabled: boolean owner-controlled visibility switch;
+  - address: public IPv4, IPv6, or DNS hostname, 1–253 characters;
+  - gamePort: integer 1–65535;
+  - queryPort: null or integer 1–65535;
+  - maxPlayers: integer 1–512;
+  - region: `europe | north_america | south_america | asia | oceania | middle_east | africa | unknown`;
+  - passwordProtected: boolean;
+  - tags: up to 32 unique strings, each 1–32 characters using letters, digits, dot, underscore or hyphen.
+
+For a server to remain visible in the public directory, the Agent sends `publicListing` on every heartbeat. Omitting the object fails closed and hides the server; sending `enabled: false` explicitly disables listing while retaining the other metadata. If `playerCount` is reported, it must not exceed `publicListing.maxPlayers`. The Backend validates these fields and stores them; the Agent must not derive player count from an untrusted source.
 
 Response:
 - accepted: true

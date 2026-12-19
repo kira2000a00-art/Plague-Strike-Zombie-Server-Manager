@@ -164,7 +164,23 @@ Backend must never send arbitrary shell text, executable paths or scripts. The A
 
 Lifecycle commands for one server are serialized. A conflicting command is not dispatched while another lifecycle command is accepted/running.
 
-## 7. Owner commands, acknowledgement and result
+## 7. Owner server list
+
+### GET /v1/community-servers/owned
+
+Owner-authenticated Manager request. Cookie sessions require Origin and CSRF validation. The route accepts no query parameters and returns at most 100 servers ordered by creation time.
+
+Each server record includes:
+- communityServerId and display name;
+- createdAt and revokedAt;
+- Agent version and Dedicated Server process state;
+- server build, current map/mode and player count when available;
+- lastSeenAt and heartbeatFresh;
+- publicListing configuration (enabled, address, game/query ports, capacity, region, password protection and tags).
+
+The response must never include Agent credentials, token digests or other authentication material. The list is owner-scoped by the authenticated account; a public directory listing is not an ownership mechanism.
+
+## 8. Owner commands, acknowledgement and result
 
 ### POST /v1/community-servers/{communityServerId}/commands
 
@@ -208,7 +224,7 @@ A transport timeout is not a command failure. The Manager queries Backend comman
 
 Backend enforces user authorization, per-server ownership, rate limits, idempotency and append-only audit records before dispatch. Browser clients cannot call Agent routes directly.
 
-## 8. Error model
+## 9. Error model
 
 All error responses use:
 - errorCode: stable machine-readable identifier
@@ -225,7 +241,7 @@ Expected HTTP handling:
 
 No error body may contain secrets, stack traces, raw environment variables or filesystem contents.
 
-## 9. Agent operational behavior
+## 10. Agent operational behavior
 
 - Continue running the local game server if Backend connectivity is lost, unless the owner explicitly configured a separate local policy.
 - Do not build an unbounded offline command queue.
@@ -237,7 +253,7 @@ No error body may contain secrets, stack traces, raw environment variables or fi
 - Keep logs bounded and redact credentials, pairing codes and sensitive host data.
 - Agent self-update is not included in v1. Server package update is a separate signed-artifact workflow and must not be implemented until integrity verification and rollback are specified.
 
-## 10. Initial command parameter schemas
+## 11. Initial command parameter schemas
 
 - server.start: empty object.
 - server.stop: { gracefulTimeoutSeconds: integer, bounded by Backend policy }.
@@ -247,7 +263,7 @@ No error body may contain secrets, stack traces, raw environment variables or fi
 
 The Agent must validate parameters independently even after Backend validation.
 
-## 11. Operational defaults proposed for first load test
+## 12. Operational defaults proposed for first load test
 
 - Long-poll wait: 25 seconds.
 - One outstanding poll request per Agent.
@@ -259,7 +275,7 @@ The Agent must validate parameters independently even after Backend validation.
 
 These are starting defaults, not proven capacity limits.
 
-## 12. Release gates
+## 13. Release gates
 
 Before public release:
 1. Complete protocol/implementation parity and resolve remaining release blockers.
@@ -269,6 +285,6 @@ Before public release:
 5. Define signed server update artifacts and rollback before enabling server.update.
 6. Load-test long polling, heartbeats and command dispatch before publishing performance claims.
 
-## 13. Implementation truth
+## 14. Implementation truth
 
 The Backend repository contains a partial implementation of pairing, enrollment, Agent authentication, heartbeat, long polling, command acknowledgement/results and owner command persistence. Backend PR #88 adds the publicListing heartbeat extension, owner lifecycle command HTTP route, and owner Agent credential revoke/rotate routes; these changes remain in a draft PR and are not released or production-verified. The Agent binary, VPS process execution, secure local credential storage, durable Agent-side command deduplication and signed server-update workflow are not implemented. No production readiness or capacity claim is made.

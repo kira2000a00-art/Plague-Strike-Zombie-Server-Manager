@@ -37,6 +37,7 @@ const navigation: { id: Section; label: string; icon: typeof LayoutDashboard }[]
 function App() {
   const [section, setSection] = useState<Section>("overview");
   const [authenticated, setAuthenticated] = useState(false);
+  const [sessionCsrfToken, setSessionCsrfToken] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const currentSection = navigation.find((item) => item.id === section);
@@ -95,7 +96,7 @@ function App() {
           <div className="topbar-right">
             <span className="environment-tag"><span /> CONTROL PANEL</span>
             <button className="help-button" aria-label="Help"><CircleHelp size={18} /></button>
-            <SteamAuthControl onSessionChange={setAuthenticated} />
+            <SteamAuthControl onSessionChange={(active, token) => { setAuthenticated(active); setSessionCsrfToken(token); }} />
           </div>
         </header>
 
@@ -132,7 +133,7 @@ function App() {
                 <Metric icon={<Cpu size={18} />} label="CPU / MEMORY" value="—" detail="No agent telemetry" />
               </section>
 
-              <CommunityServerList authenticated={authenticated} />    </section>
+              <CommunityServerList authenticated={authenticated} csrfToken={sessionCsrfToken} />    </section>
 
               <section className="lower-grid">
                 <div className="info-panel">

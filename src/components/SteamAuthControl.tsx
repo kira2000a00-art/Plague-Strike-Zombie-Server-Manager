@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { LogOut } from "lucide-react";
 import { getSessionCsrf, revokeSession, startSteamLogin, type SessionCheckResult } from "../api/auth";
 
-export function SteamAuthControl() {
+export function SteamAuthControl({ onSessionChange }: { onSessionChange?: (authenticated: boolean) => void }) {
   const [session, setSession] = useState<SessionCheckResult>({ status: "unavailable", csrfToken: null });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -18,6 +18,7 @@ export function SteamAuthControl() {
     getSessionCsrf().then((next) => {
       if (!active) return;
       setSession(next);
+      onSessionChange?.(next.status === "authenticated");
       if (result === "success" && next.status === "authenticated") {
         setMessage("Steam account connected.");
       } else if (result === "success") {
@@ -46,6 +47,7 @@ export function SteamAuthControl() {
     try {
       await revokeSession(session.csrfToken);
       setSession({ status: "anonymous", csrfToken: null });
+      onSessionChange?.(false);
       setMessage("Session revoked.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Sign-out failed.");

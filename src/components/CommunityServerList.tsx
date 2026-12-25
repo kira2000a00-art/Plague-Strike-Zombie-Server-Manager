@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Activity, RefreshCw, Server, ShieldAlert } from "lucide-react";
 import { getOwnedCommunityServers, CommunityServerApiError } from "../api/community-servers";
 import type { PSCommunityServer } from "../contracts/community-server";
@@ -33,8 +33,10 @@ export function CommunityServerList({ authenticated }: { authenticated: boolean 
   const [state, setState] = useState<LoadState>("loading");
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const requestSequence = useRef(0);
 
   const load = useCallback(async (manual = false) => {
+    const requestId = ++requestSequence.current;
     if (!authenticated) {
       setServers([]);
       setState("unauthenticated");
@@ -49,9 +51,11 @@ export function CommunityServerList({ authenticated }: { authenticated: boolean 
     try {
       const origin = getApiOrigin();
       const result = await getOwnedCommunityServers(origin.origin);
+      if (requestId !== requestSequence.current) return;
       setServers(result);
       setState("ready");
     } catch (cause) {
+      if (requestId !== requestSequence.current) return;
       if (cause instanceof CommunityServerApiError && cause.status === 401) {
         setServers([]);
         setState("unauthenticated");
@@ -61,7 +65,7 @@ export function CommunityServerList({ authenticated }: { authenticated: boolean 
         setError(cause instanceof Error ? cause.message : "Could not load community servers.");
       }
     } finally {
-      setRefreshing(false);
+      if (requestId === requestSequence.current) setRefreshing(false);
     }
   }, [authenticated]);
 

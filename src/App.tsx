@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { SteamAuthControl } from "./components/SteamAuthControl";
+import { CommunityServerList } from "./components/CommunityServerList";
 import {
   Activity,
   Ban,
@@ -130,18 +131,7 @@ function App() {
                 <Metric icon={<Cpu size={18} />} label="CPU / MEMORY" value="—" detail="No agent telemetry" />
               </section>
 
-              <section className="server-panel">
-                <div className="panel-heading">
-                  <div><h2>Dedicated servers</h2><p>Registered community server instances</p></div>
-                  <button className="primary-button" disabled title="Available after Backend integration">＋ Add server</button>
-                </div>
-                <div className="empty-state">
-                  <div className="empty-icon"><HardDrive size={23} /></div>
-                  <strong>No servers connected</strong>
-                  <p>When a VPS Server Agent is paired with your account, its server will appear here.</p>
-                  <span className="empty-hint">SERVER REGISTRY · WAITING FOR AGENT</span>
-                </div>
-              </section>
+              <CommunityServerList authenticated={false} />    </section>
 
               <section className="lower-grid">
                 <div className="info-panel">

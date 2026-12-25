@@ -40,12 +40,16 @@ export function CommunityServerList({ authenticated }: { authenticated: boolean 
     if (!authenticated) {
       setServers([]);
       setState("unauthenticated");
+      setRefreshing(false);
       setError(null);
       return;
     }
 
     if (manual) setRefreshing(true);
-    else setState("loading");
+    else {
+      setRefreshing(false);
+      setState("loading");
+    }
     setError(null);
 
     try {

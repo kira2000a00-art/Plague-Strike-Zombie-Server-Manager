@@ -52,3 +52,17 @@ The third area is the responsibility of this Server Manager project and requires
 Before connecting the UI to live data, inspect the Backend's current HTTP router and session contracts, then propose a dedicated community-owner/Agent control-plane contract. The contract must specify identity, ownership, roles, pairing, heartbeat, command allowlist, acknowledgements, audit events, replay protection, timeouts and revocation.
 
 No production integration is claimed by this document.
+
+## Owner session integration prerequisites
+
+The Backend session foundation uses an opaque session credential. Browser login is expected to receive the `__Host-psz_session` cookie with `Secure`, `HttpOnly`, `Path=/` and `SameSite=Lax`; frontend JavaScript must never read or persist this credential. The Backend session authenticator also supports Bearer transport for native clients, but the browser Manager must not invent or extract a Bearer token from an HttpOnly cookie.
+
+The owner-list API client sends browser credentials using Fetch `credentials: "include"` by default. This requires the deployed Backend application router to be configured with the exact Manager HTTPS origin in its allowlist; the router's credentialed CORS response must remain origin-specific (never `*`). Cookie SameSite policy still applies, so deployment origins must be compatible with the configured cookie policy.
+
+The Backend router exposes `GET /v1/session/csrf` for cookie-session clients. It is needed before cookie-authenticated state-changing requests, which must send the returned token in `x-psz-csrf`. The owner-list `GET /v1/community-servers/owned` is read-only; the community handler rejects cross-site cookie requests. The Manager must not treat a successful CORS preflight as authentication.
+
+The community routes are optional dependencies of the Backend application router. A source-level route definition does not prove that a deployed service has mounted the community handler or configured its PostgreSQL store, session authenticator, CSRF verifier, trusted client metadata and rate limiter.
+
+### Current Manager gate
+
+The Manager frontend currently has no login flow, session-state provider, Backend-origin configuration or sign-out flow. The API client is intentionally not called by the UI until those pieces are implemented and the deployed Backend route is confirmed. No live owner authentication or server listing is claimed.

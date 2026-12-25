@@ -28,7 +28,7 @@ function statusClass(server: PSCommunityServer): string {
   return "server-state server-state-pending";
 }
 
-export function CommunityServerList({ authenticated }: { authenticated: boolean }) {
+export function CommunityServerList({ authenticated, csrfToken }: { authenticated: boolean; csrfToken: string | null }) {
   const [servers, setServers] = useState<PSCommunityServer[]>([]);
   const [state, setState] = useState<LoadState>("loading");
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +37,7 @@ export function CommunityServerList({ authenticated }: { authenticated: boolean 
 
   const load = useCallback(async (manual = false) => {
     const requestId = ++requestSequence.current;
-    if (!authenticated) {
+    if (!authenticated || !csrfToken) {
       setServers([]);
       setState("unauthenticated");
       setRefreshing(false);
@@ -54,7 +54,9 @@ export function CommunityServerList({ authenticated }: { authenticated: boolean 
 
     try {
       const origin = getApiOrigin();
-      const result = await getOwnedCommunityServers(origin.origin);
+      const result = await getOwnedCommunityServers(origin.origin, {
+        headers: { "x-psz-csrf": csrfToken },
+      });
       if (requestId !== requestSequence.current) return;
       setServers(result);
       setState("ready");
@@ -71,7 +73,7 @@ export function CommunityServerList({ authenticated }: { authenticated: boolean 
     } finally {
       if (requestId === requestSequence.current) setRefreshing(false);
     }
-  }, [authenticated]);
+  }, [authenticated, csrfToken]);
 
   useEffect(() => {
     void load();

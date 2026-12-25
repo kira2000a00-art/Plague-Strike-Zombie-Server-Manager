@@ -136,3 +136,23 @@ h2 { margin: 0; color: #e7ebed; font-size: 14px; font-weight: 650; letter-spacin
   .metric-top { letter-spacing: 0; }
   .page-content { padding-left: 12px; padding-right: 12px; }
 }
+
+
+/* Browser-based Steam owner authentication */
+.auth-control { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.auth-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 34px; padding: 0 12px; border: 1px solid #87383c; border-radius: 5px; background: #87383c; color: #fff; font-size: 10px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background .15s, border-color .15s; }
+.auth-button:hover:not(:disabled) { background: #a34448; border-color: #a34448; }
+.auth-button:focus-visible { outline: 2px solid #e3a0a2; outline-offset: 2px; }
+.auth-button:disabled { cursor: wait; }
+.auth-button-muted { border-color: #394247; background: #202629; color: #c4cdd1; }
+.auth-button-muted:hover:not(:disabled) { border-color: #59656b; background: #293135; }
+.steam-mark { width: 17px; height: 17px; display: grid; place-items: center; border: 1px solid rgba(255,255,255,.55); border-radius: 50%; font: 700 10px "DM Mono", monospace; }
+.auth-status { max-width: 220px; overflow: hidden; color: #b9a4a4; font-size: 9px; line-height: 1.35; text-overflow: ellipsis; }
+.auth-session-label { color: #8fb99b; font: 8px "DM Mono", monospace; letter-spacing: .08em; white-space: nowrap; }
+@media (max-width: 700px) {
+  .topbar-right { gap: 9px; }
+  .auth-control { gap: 0; }
+  .auth-status { display: none; }
+  .auth-button { min-height: 32px; padding: 0 9px; font-size: 9px; }
+  .auth-session-label { display: none; }
+}

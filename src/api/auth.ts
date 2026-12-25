@@ -1,6 +1,6 @@
 const API_ORIGIN_VALUE = import.meta.env.VITE_PSZ_API_ORIGIN;
 
-function getApiOrigin(): URL {
+export function getApiOrigin(): URL {
   if (typeof API_ORIGIN_VALUE !== "string" || API_ORIGIN_VALUE.trim() === "") {
     throw new Error("VITE_PSZ_API_ORIGIN is not configured.");
   }

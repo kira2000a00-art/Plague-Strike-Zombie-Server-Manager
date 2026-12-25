@@ -64,8 +64,12 @@ export function CommunityServerListingEditor({
       const gamePortValue = numberOrNull(gamePort);
       const queryPortValue = numberOrNull(queryPort);
       const maxPlayersValue = numberOrNull(maxPlayers);
+      const tagValues = tags.split(",").map(value => value.trim()).filter(Boolean);
       if ([gamePortValue, queryPortValue, maxPlayersValue].some(value => typeof value === "number" && !Number.isSafeInteger(value))) {
         throw new Error("Ports and player limit must be whole numbers.");
+      }
+      if (tagValues.length > 32 || tagValues.some(tag => !/^[A-Za-z0-9_-]{1,24}$/.test(tag))) {
+        throw new Error("Use up to 32 tags; each tag may contain 1–24 letters, numbers, underscores or hyphens.");
       }
       await updateCommunityServerListing(
         getApiOrigin().origin,
@@ -78,7 +82,7 @@ export function CommunityServerListingEditor({
           maxPlayers: maxPlayersValue,
           region,
           passwordProtected,
-          tags: tags.split(",").map(value => value.trim()).filter(Boolean),
+          tags: tagValues,
         },
         { headers: { "x-psz-csrf": csrfToken } },
       );

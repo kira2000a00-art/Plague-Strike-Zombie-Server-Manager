@@ -38,7 +38,7 @@ export async function createCommunityAgentPairingChallenge(
     throw new TypeError("A valid in-memory CSRF token is required.");
   }
   const label = serverLabel.trim();
-  if (!label || label.length > 80 || /[\\u0000-\\u001f\\u007f]/.test(label)) {
+  if (!label || label.length > 80 || /[\u0000-\u001f\u007f]/.test(label)) {
     throw new TypeError("Server name must contain 1–80 printable characters.");
   }
 

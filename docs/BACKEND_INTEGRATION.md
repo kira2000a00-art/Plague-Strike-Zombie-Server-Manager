@@ -52,3 +52,34 @@ The third area is the responsibility of this Server Manager project and requires
 Before connecting the UI to live data, inspect the Backend's current HTTP router and session contracts, then propose a dedicated community-owner/Agent control-plane contract. The contract must specify identity, ownership, roles, pairing, heartbeat, command allowlist, acknowledgements, audit events, replay protection, timeouts and revocation.
 
 No production integration is claimed by this document.
+
+## Owner session integration prerequisites
+
+The Backend session foundation uses an opaque session credential. Browser login is expected to receive the `__Host-psz_session` cookie with `Secure`, `HttpOnly`, `Path=/` and `SameSite=Lax`; frontend JavaScript must never read or persist this credential. The Backend session authenticator also supports Bearer transport for native clients, but the browser Manager must not invent or extract a Bearer token from an HttpOnly cookie.
+
+The owner-list API client sends browser credentials using Fetch `credentials: "include"` by default. This requires the deployed Backend application router to be configured with the exact Manager HTTPS origin in its allowlist; the router's credentialed CORS response must remain origin-specific (never `*`). Cookie SameSite policy still applies, so deployment origins must be compatible with the configured cookie policy.
+
+The Backend router exposes `GET /v1/session/csrf` for cookie-session clients. It is needed before cookie-authenticated state-changing requests, which must send the returned token in `x-psz-csrf`. The owner-list `GET /v1/community-servers/owned` is read-only; the community handler rejects cross-site cookie requests. The Manager must not treat a successful CORS preflight as authentication.
+
+The community routes are optional dependencies of the Backend application router. A source-level route definition does not prove that a deployed service has mounted the community handler or configured its PostgreSQL store, session authenticator, CSRF verifier, trusted client metadata and rate limiter.
+
+### Current Manager gate
+
+The Manager frontend currently has no login flow, session-state provider, Backend-origin configuration or sign-out flow. The API client is intentionally not called by the UI until those pieces are implemented and the deployed Backend route is confirmed. No live owner authentication or server listing is claimed.
+
+## Browser sign-in: unresolved provider-proof boundary
+
+Do not add a Steam sign-in button that calls `POST /v1/auth/steam` from the browser without a provider-proof implementation. The current Backend Steam handler accepts a `platformProof` string and passes it to the Steam verifier; the verifier contract is for a Steam Web API authentication ticket. The browser Manager has no Steamworks runtime and cannot mint that game-client ticket by itself.
+
+The Backend Steam handler does support browser cookie delivery after a valid proof is submitted: when an allowlisted `Origin` is present, it sets the `__Host-psz_session` HttpOnly cookie and omits the raw session token from JSON. This is only the session-issuance transport; it does not implement the browser's Steam identity proof acquisition or callback.
+
+A browser-oriented Steam OpenID 2.0 flow is a distinct protocol and must be implemented and verified server-side. It must validate the OpenID response with Steam, derive the SteamID only from the verified provider response, then resolve/create the canonical PSZ account and issue the same HttpOnly session cookie. It must not accept a client-supplied SteamID, trust a redirect parameter without provider verification, or repurpose the Steam Web API ticket endpoint with OpenID fields.
+
+### Gate before implementing the Manager login UI
+
+1. Implement or identify a dedicated Backend browser-login route using Steam OpenID 2.0 (or another explicitly approved browser-capable identity provider).
+2. Add Backend tests for signature/return_to/realm validation, replay protection, exact Origin policy, account resolution and HttpOnly cookie issuance.
+3. Confirm the deployed Backend mounts that route and has the required Steam configuration and rate limiting.
+4. Only then add the Manager sign-in, session check, sign-out and owner-server list flow.
+
+Current repository evidence: Manager has no login/session modules, no Backend-origin environment configuration and no dependency lockfile. Its package build script is `tsc --noEmit && vite build`, but no build was executed in this review. Therefore this change intentionally does not add a non-functional login UI or fabricate a browser authentication proof.

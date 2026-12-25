@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Copy, KeyRound, RefreshCw, Server, ShieldCheck } from "lucide-react";
 import { createCommunityAgentPairingChallenge, type CommunityAgentPairingChallenge } from "../api/community-agent-pairing";
 import { CommunityServerApiError } from "../api/community-servers";
@@ -16,6 +16,21 @@ export function CommunityAgentPairing({ csrfToken }: { csrfToken: string }) {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!challenge) return;
+    const remaining = Date.parse(challenge.expiresAt) - Date.now();
+    if (remaining <= 0) {
+      setChallenge(null);
+      setCopyStatus("The pairing code expired. Generate a new one.");
+      return;
+    }
+    const timeout = window.setTimeout(() => {
+      setChallenge(null);
+      setCopyStatus("The pairing code expired. Generate a new one.");
+    }, remaining);
+    return () => window.clearTimeout(timeout);
+  }, [challenge]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

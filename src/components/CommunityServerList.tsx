@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Activity, RefreshCw, Server, ShieldAlert } from "lucide-react";
 import { getOwnedCommunityServers, CommunityServerApiError } from "../api/community-servers";
 import type { PSCommunityServer } from "../contracts/community-server";
+import { CommunityServerListingEditor } from "./CommunityServerListingEditor";
 import { getApiOrigin } from "../api/auth";
 
 type LoadState = "loading" | "ready" | "unauthenticated" | "unavailable";
@@ -79,7 +80,7 @@ export function CommunityServerList({ authenticated, csrfToken }: { authenticate
     void load();
   }, [load]);
 
-  if (!authenticated) {
+  if (!authenticated || !csrfToken) {
     return (
       <section className="server-panel community-server-panel">
         <div className="panel-heading">
@@ -155,6 +156,11 @@ export function CommunityServerList({ authenticated, csrfToken }: { authenticate
                 <span>{server.agentCredentialActive ? "Agent credential active" : "Agent credential inactive"}</span>
                 {server.revokedAt && <span>Revoked {formatDate(server.revokedAt)}</span>}
               </div>
+              <CommunityServerListingEditor
+                server={server}
+                csrfToken={csrfToken}
+                onSaved={() => void load(true)}
+              />
             </article>
           ))}
         </div>

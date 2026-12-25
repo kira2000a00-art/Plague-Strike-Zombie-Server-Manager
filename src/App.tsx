@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { SteamAuthControl } from "./components/SteamAuthControl";
 import { CommunityServerList } from "./components/CommunityServerList";
+import { CommunityAgentPairing } from "./components/CommunityAgentPairing";
 import {
   Activity,
   Ban,
@@ -133,7 +134,8 @@ function App() {
                 <Metric icon={<Cpu size={18} />} label="CPU / MEMORY" value="—" detail="No agent telemetry" />
               </section>
 
-              <CommunityServerList authenticated={authenticated} csrfToken={sessionCsrfToken} />    </section>
+              <CommunityServerList authenticated={authenticated} csrfToken={sessionCsrfToken} />
+              {authenticated && sessionCsrfToken && <CommunityAgentPairing csrfToken={sessionCsrfToken} />}    </section>
 
               <section className="lower-grid">
                 <div className="info-panel">

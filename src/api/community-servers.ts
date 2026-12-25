@@ -87,9 +87,10 @@ function isListResponse(value: unknown): value is PSCommunityServerListResponse 
 /**
  * Reads the authenticated owner's community-server list.
  *
- * Authentication is intentionally supplied by the caller through requestInit
- * (for example, the application's existing cookie or bearer-session layer).
- * This module never stores credentials or infers ownership from public listings.
+ * Browser cookie sessions are sent with credentials: "include" by default.
+ * The caller remains responsible for using the Backend's approved origin and
+ * for supplying any required authorization headers (for non-cookie clients).
+ * This module never reads, stores or infers credentials.
  */
 export async function getOwnedCommunityServers(
   apiOrigin: string,
@@ -114,6 +115,7 @@ export async function getOwnedCommunityServers(
   const response = await fetcher(new URL("/v1/community-servers/owned", origin), {
     ...requestInit,
     method: "GET",
+    credentials: requestInit.credentials ?? "include",
     headers,
   });
 

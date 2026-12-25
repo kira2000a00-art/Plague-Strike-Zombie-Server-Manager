@@ -66,7 +66,7 @@ Expected response:
 
 The example is a schema illustration, not live server data. The Manager validates the response at runtime and renders only values returned by the Backend. No mock server records or simulated telemetry are used.
 
-The owner-list handler, PostgreSQL query and migration 065 are implemented separately in [Backend PR #147](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/147), based on the integration branch containing the Linux Agent and provisioning hardening. PR #147 remains an open draft. The older [Backend PR #88](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/88) is not the integration base because its migration IDs collide with the current migration sequence. The Manager integration in PR #4 is therefore source-level work awaiting compatible Backend changes to be integrated and deployed.
+The owner-list handler, PostgreSQL query, owner listing update route and migration 065 are implemented separately in [Backend PR #147](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/147), based on the integration branch containing the Linux Agent and provisioning hardening. PR #147 remains an open draft. The older [Backend PR #88](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/88) is not the integration base because its migration IDs collide with the current migration sequence. The Manager integration in PR #4 is therefore source-level work awaiting compatible Backend changes to be integrated and deployed.
 
 ## Browser security and deployment
 

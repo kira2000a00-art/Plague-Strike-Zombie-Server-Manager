@@ -66,7 +66,7 @@ Expected response:
 
 The example is a schema illustration, not live server data. The Manager validates the response at runtime and renders only values returned by the Backend. No mock server records or simulated telemetry are used.
 
-The Backend owner-list handler and PostgreSQL store are part of [Backend PR #88](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/88). That PR is still an open draft. The Manager integration in PR #4 is therefore source-level work awaiting the Backend implementation to be integrated and deployed.
+The owner-list handler, PostgreSQL query and migration 065 are implemented separately in [Backend PR #147](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/147), based on the integration branch containing the Linux Agent and provisioning hardening. PR #147 remains an open draft. The older [Backend PR #88](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/88) is not the integration base because its migration IDs collide with the current migration sequence. The Manager integration in PR #4 is therefore source-level work awaiting compatible Backend changes to be integrated and deployed.
 
 ## Browser security and deployment
 
@@ -75,7 +75,7 @@ The Backend owner-list handler and PostgreSQL store are part of [Backend PR #88]
 - Proposed origins are `https://manager.plague-strike-zombie.com` and `https://api.plague-strike-zombie.com`; they are placeholders, not verified registrations or deployments.
 - These proposed sibling subdomains are same-site, which is compatible with the current `SameSite=Lax` session cookie policy.
 - Session tokens must never be read by JavaScript or stored in local/session storage.
-- The CSRF token is held only in React memory and is required for state-changing cookie-authenticated requests.
+- The CSRF token is held only in React memory and is sent in the `x-psz-csrf` header for the owner-list cookie request and state-changing cookie-authenticated requests.
 - The owner list is read-only. The Manager must not call privileged Agent command endpoints directly from the browser.
 
 The Backend owner handler independently authenticates the session, resolves the account identity server-side, rate-limits the owner request and returns only that account's servers. The Manager does not send an owner/account identifier as an authorization claim.
@@ -94,7 +94,7 @@ These capabilities require their own Backend contracts, authorization checks, au
 ## Verification status
 
 - Manager UI and API client are in [Manager PR #4](https://github.com/kira2000a00-art/Plague-Strike-Zombie-Server-Manager/pull/4).
-- Owner API implementation is in [Backend PR #88](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/88).
+- Owner API implementation is in [Backend PR #147](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/147), stacked on the current integration branch.
 - Steam OpenID implementation is in [Backend PR #146](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/146).
 - All three PRs remain separate and must be reviewed/integrated in dependency order.
 - No live Steam round-trip, deployed API request, production deployment, or migration execution is claimed.

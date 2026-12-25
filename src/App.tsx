@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
+import { SteamAuthControl } from "./components/SteamAuthControl";
 import {
   Activity,
   Ban,
@@ -92,7 +93,7 @@ function App() {
           <div className="topbar-right">
             <span className="environment-tag"><span /> CONTROL PANEL</span>
             <button className="help-button" aria-label="Help"><CircleHelp size={18} /></button>
-            <div className="user-avatar">PS</div>
+            <SteamAuthControl />
           </div>
         </header>
 

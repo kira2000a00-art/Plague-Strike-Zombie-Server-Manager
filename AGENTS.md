@@ -133,3 +133,40 @@ There is currently no committed package lockfile in the repository tree. Do not 
 - Do not claim a feature is production-ready without exact-SHA build/test evidence and the required deployed integration checks.
 
 When changing this file, verify every instruction against the current repository and remove obsolete guidance rather than accumulating contradictory rules.
+
+
+## Installation v2 compatibility boundary (2026-12-26 audit)
+
+The current Manager integration line is still the v1 one-server-per-credential UI. Its source-level behavior is confirmed in:
+- `src/components/CommunityAgentPairing.tsx` and `src/api/community-agent-pairing.ts`: owner submits one `serverLabel` to `POST /v1/community-agent/pairing-challenges`; the response is one short-lived pairing code.
+- `src/contracts/community-server.ts` and `src/api/community-servers.ts`: owner list is a flat `PSCommunityServer[]`, each item keyed by `communityServerId`.
+- `src/components/CommunityServerList.tsx` and `CommunityServerListingEditor.tsx`: cards and public-listing edits are scoped directly to one child server.
+- `src/App.tsx`: the pairing form is rendered alongside the flat child-server list.
+
+For Installation v2, do not simply rename `serverLabel` or add an `installationId` field to the existing v1 payload. The domain hierarchy changes:
+1. Owner creates/selects an Installation using owner-session-authorized Backend routes.
+2. Agent enrollment challenge binds to the Installation and enrollment attempt, not to a pre-created child server.
+3. Agent enrollment authenticates one Installation. The browser never receives its credential or proof material.
+4. Owner creates one or more child Community Server instances under that Installation using separate owner-authorized operations.
+5. Manager displays Installations as parent resources and child servers as nested resources; process state, heartbeat, listing configuration and commands remain child-scoped.
+
+Required Manager changes, only after the Backend v2 contract is frozen:
+- Add typed Installation and InstallationChild contracts and strict runtime validators.
+- Add owner-scoped Installation list/create/detail/revoke/credential-rotation clients as specified by the Backend.
+- Replace the v1 pairing form's server-name semantics with Installation enrollment semantics; keep the old v1 flow separately versioned while v1 Agents remain supported.
+- Add child creation, listing and lifecycle UI under the selected Installation. A child must not be implicitly created by consuming an Installation enrollment challenge.
+- Keep per-child public listing editor and telemetry display attached to the child identity, not the Installation.
+- Add explicit empty/loading/stale/revoked/error states at both Installation and child levels.
+- Guard asynchronous list/detail/mutation responses against logout, switching Installation, stale child selection and component unmount.
+- Do not expose Agent credential, private key, enrollment proof, request digest or idempotency secret in browser responses or storage.
+- Use owner session + CSRF for all state-changing owner routes; do not accept owner IDs as request authority.
+- Do not let Manager choose systemd unit names, executable paths, host filesystem paths or privileged Agent operations. Those are host/Agent implementation details.
+
+Compatibility requirements:
+- Keep existing `/v1` API clients and UI behavior isolated until the Backend defines a safe deprecation/retirement policy.
+- Introduce separate `/v2` clients and contracts; never silently send v2 payloads to v1 routes.
+- Treat 409 idempotency/membership conflicts, 401 session expiry, 403 authorization failure and 429 rate limiting distinctly.
+- Do not retry non-idempotent owner mutations without a Backend-defined idempotency key.
+- The Manager must not claim installation enrollment or child provisioning succeeded until the Backend confirms the durable result.
+
+This section is an implementation constraint, not a v2 feature implementation. No Manager runtime or API contract files were changed by the audit.

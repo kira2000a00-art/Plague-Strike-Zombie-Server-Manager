@@ -20,6 +20,8 @@ The Manager browser flow is implemented in Manager PR #4:
 
 Backend Steam OpenID source implementation is in [Backend PR #146](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/146). It remains an open Draft PR; it is not evidence that the deployed Backend supports the flow.
 
+**Integration dependency:** Backend PR #146 currently targets `main`, while Backend PRs #147 and #148 target `integration/backend-pr95-plus-directory-containment`. They are separate source branches, not one combined Backend revision. Before a live Manager test or deployment, these changes must be integrated into one reviewed Backend branch, with conflicts resolved and CI run against that combined commit. Individual PR build success does not verify the combined runtime.
+
 ## Owner community-server listing
 
 The Manager uses the owner-scoped contract in `src/contracts/community-server.ts` and the API client in `src/api/community-servers.ts`.

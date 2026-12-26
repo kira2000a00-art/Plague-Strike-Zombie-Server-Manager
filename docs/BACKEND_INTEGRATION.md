@@ -5,24 +5,26 @@
 - Backend: `kira2000a00-art/Plague-Strike-Server`
 - Server Manager: `kira2000a00-art/Plague-Strike-Zombie-Server-Manager`
 
-The Manager must use the Backend as the authority for identity, ownership, Agent credentials, server lifecycle and telemetry. It must not infer ownership from public server listings or accept owner IDs supplied by the browser.
+The Manager is a browser frontend. The Backend remains authoritative for identity, ownership, Agent credentials, server lifecycle, commands, audit and telemetry. The Manager must not infer ownership from public server listings or accept owner IDs supplied by the browser.
+
+All references to open pull requests and integration branches below describe source-level work. They do not prove that the code has been merged, deployed, configured or tested against a live service.
 
 ## Owner authentication
 
-The Manager browser flow is implemented in this repository's PR #4:
+The Manager browser flow is implemented in Manager PR #4:
 
 - Steam sign-in starts with a top-level navigation to `GET /v1/auth/steam/openid/start`.
 - The Backend verifies Steam OpenID and issues the existing `__Host-psz_session` Secure, HttpOnly cookie.
 - Manager confirms the cookie-backed session through `GET /v1/session/csrf`.
 - Sign-out uses `POST /v1/session/revoke` and the in-memory CSRF token.
 
-Backend Steam OpenID source implementation is in [Backend PR #146](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/146). It is still an open draft PR; it is not evidence that the deployed Backend supports the flow.
+Backend Steam OpenID source implementation is in [Backend PR #146](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/146). It remains an open Draft PR; it is not evidence that the deployed Backend supports the flow.
 
 ## Owner community-server listing
 
-The Manager uses the separate owner-scoped contract in `src/contracts/community-server.ts` and client in `src/api/community-servers.ts`.
+The Manager uses the owner-scoped contract in `src/contracts/community-server.ts` and the API client in `src/api/community-servers.ts`.
 
-Endpoint:
+### Read owner servers
 
 ```http
 GET /v1/community-servers/owned
@@ -30,43 +32,61 @@ Accept: application/json
 Cookie: __Host-psz_session=...
 ```
 
-Expected response:
+The Backend resolves the owner account from the authenticated session. The browser does not send an account ID as an authorization claim.
+
+The response contains the owner's community-server records, including process state, heartbeat freshness, Agent version, player count when known, credential-active boolean and public-listing configuration. It never returns the Agent credential.
+
+The example schema and runtime validation live in `src/contracts/community-server.ts` and `src/api/community-servers.ts`. Null or unknown values must remain visibly unavailable; they must not be replaced with simulated status or telemetry.
+
+### Update public listing settings
+
+The Manager also exposes an owner-scoped listing editor. It sends:
+
+```http
+PUT /v1/community-servers/{communityServerId}/listing
+Content-Type: application/json
+Cookie: __Host-psz_session=...
+x-psz-csrf: <Backend-issued CSRF token>
+```
+
+The request body contains only the public listing fields: `enabled`, `address`, `gamePort`, `queryPort`, `maxPlayers`, `region`, `passwordProtected` and `tags`.
+
+The GET operation is read-only; the PUT operation is a state-changing owner action and requires the Backend's cookie-session Origin and CSRF protections. The Backend must resolve ownership from the session and scope the update to that owner. A successful browser response is not proof that the server is publicly reachable or that a game-server query succeeds.
+
+The owner-list handler, PostgreSQL query, listing update route and migration 065 are implemented separately in [Backend PR #147](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/147). PR #147 remains an open Draft based on `integration/backend-pr95-plus-directory-containment`. Its CI validation applies only to its exact recorded head SHA; it does not establish deployment or migration execution.
+
+## VPS Agent pairing and enrollment
+
+The Manager pairing UI is implemented in Manager PR #5 in `src/components/CommunityAgentPairing.tsx` and `src/api/community-agent-pairing.ts`.
+
+The authenticated owner submits a server label. The Manager sends:
+
+```http
+POST /v1/community-agent/pairing-challenges
+Content-Type: application/json
+Cookie: __Host-psz_session=...
+x-psz-csrf: <Backend-issued CSRF token>
+
+{ "serverLabel": "EU Community #1" }
+```
+
+The Backend validates the owner session, Origin and CSRF token, validates the label, applies account/client rate limits, creates a short-lived one-time pairing code and returns:
 
 ```json
 {
-  "servers": [
-    {
-      "communityServerId": "UUID",
-      "name": "Community server",
-      "createdAt": "ISO-8601 timestamp",
-      "revokedAt": null,
-      "agentVersion": null,
-      "serverProcessState": "unknown",
-      "serverBuild": null,
-      "currentMap": null,
-      "currentMode": null,
-      "playerCount": null,
-      "lastSeenAt": null,
-      "heartbeatFresh": false,
-      "agentCredentialActive": false,
-      "publicListing": {
-        "enabled": false,
-        "address": null,
-        "gamePort": null,
-        "queryPort": null,
-        "maxPlayers": null,
-        "region": "unknown",
-        "passwordProtected": false,
-        "tags": []
-      }
-    }
-  ]
+  "challengeId": "UUID",
+  "pairingCode": "pszp_...",
+  "expiresAt": "ISO-8601 timestamp"
 }
 ```
 
-The example is a schema illustration, not live server data. The Manager validates the response at runtime and renders only values returned by the Backend. No mock server records or simulated telemetry are used.
+The pairing code is a temporary enrollment secret. It is shown only in the authenticated Manager flow, held in component memory, and cleared from the UI at expiry or when the pairing component is unmounted. Do not persist it in localStorage/sessionStorage, logs, analytics, URLs or source control. Clipboard copying is user initiated; the clipboard may retain a copied code after the UI expires, but the Backend must reject expired or already-used codes.
 
-The owner-list handler, PostgreSQL query, owner listing update route and migration 065 are implemented separately in [Backend PR #147](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/147), based on the integration branch containing the Linux Agent and provisioning hardening. PR #147 remains an open draft. The older [Backend PR #88](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/88) is not the integration base because its migration IDs collide with the current migration sequence. The Manager integration in PR #4 is therefore source-level work awaiting compatible Backend changes to be integrated and deployed.
+The Linux Agent redeems the code directly with the Backend using `POST /v1/community-agent/enroll`. The Manager must never receive the long-lived `psza_` Agent credential. The enrollment request uses protocol version string `"1"` and the one-time `pszp_` pairing code; the Backend returns the community server ID, credential ID, long-lived Agent credential and numeric protocol version to the Agent.
+
+The pairing-challenge and enrollment handlers exist in the Backend integration source, including `src/community-agent-http-handler.ts`. The API application routes `/v1/community-agent/*` through an optional injected handler. A handler in source is not proof that a deployed service has mounted it, configured its PostgreSQL store/session/CSRF/rate-limit dependencies, or exposed it publicly.
+
+Backend enrollment/bootstrap implementation is tracked in [Backend PR #148](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/148), still Draft. The Manager pairing UI is in [Manager PR #5](https://github.com/kira2000a00-art/Plague-Strike-Zombie-Server-Manager/pull/5), also Draft.
 
 ## Browser security and deployment
 
@@ -75,26 +95,35 @@ The owner-list handler, PostgreSQL query, owner listing update route and migrati
 - Proposed origins are `https://manager.plague-strike-zombie.com` and `https://api.plague-strike-zombie.com`; they are placeholders, not verified registrations or deployments.
 - These proposed sibling subdomains are same-site, which is compatible with the current `SameSite=Lax` session cookie policy.
 - Session tokens must never be read by JavaScript or stored in local/session storage.
-- The CSRF token is held only in React memory and is sent in the `x-psz-csrf` header for the owner-list cookie request and state-changing cookie-authenticated requests.
-- The owner list is read-only. The Manager must not call privileged Agent command endpoints directly from the browser.
+- The CSRF token is held only in React memory and sent in the `x-psz-csrf` header for cookie-authenticated state-changing requests.
+- Browser code must never connect directly to a VPS Agent or expose an Agent management port.
+- The Manager must not call privileged Agent command endpoints directly from the browser.
+- Never return or render the long-lived Agent credential in a Manager API response.
 
-The Backend owner handler independently authenticates the session, resolves the account identity server-side, rate-limits the owner request and returns only that account's servers. The Manager does not send an owner/account identifier as an authorization claim.
+The Backend owner handlers independently authenticate the session, resolve the account identity server-side, rate-limit owner requests and enforce owner-scoped database access. The Manager does not send an owner/account identifier as an authorization claim.
 
 ## Scope and limitations
 
-The current Manager work displays owner server metadata, process state, player count and heartbeat freshness when the Backend returns them. It does not yet implement:
+The current Manager source includes:
+- Steam browser sign-in, session confirmation and sign-out UI;
+- owner community-server listing;
+- owner editing of public listing settings;
+- creation and display of one-time VPS Agent pairing codes.
 
-- VPS Agent pairing/enrollment UI;
+The Manager does not implement:
+- VPS Agent runtime or installation management;
 - start, stop, restart or update commands;
-- live console, admin management or bans;
-- CPU/memory telemetry, unless a future reviewed Backend contract exposes it.
+- live console, logs, admin management or bans;
+- verified CPU/memory telemetry.
 
-These capabilities require their own Backend contracts, authorization checks, audit records, Agent command lifecycle and tests. Do not display simulated values or claim these controls are available.
+These capabilities require separate Backend contracts, authorization checks, audit records, Agent command lifecycle and tests. Do not display simulated values or claim these controls are available.
 
 ## Verification status
 
-- Manager UI and API client are in [Manager PR #4](https://github.com/kira2000a00-art/Plague-Strike-Zombie-Server-Manager/pull/4).
-- Owner API implementation is in [Backend PR #147](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/147), stacked on the current integration branch.
-- Steam OpenID implementation is in [Backend PR #146](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/146).
-- All three PRs remain separate and must be reviewed/integrated in dependency order.
-- No live Steam round-trip, deployed API request, production deployment, or migration execution is claimed.
+- Manager authentication, owner-list UI and listing editor are in [Manager PR #4](https://github.com/kira2000a00-art/Plague-Strike-Zombie-Server-Manager/pull/4).
+- Manager pairing UI is in [Manager PR #5](https://github.com/kira2000a00-art/Plague-Strike-Zombie-Server-Manager/pull/5).
+- Backend owner listing API and migration 065 are in [Backend PR #147](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/147).
+- Backend Steam OpenID implementation is in [Backend PR #146](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/146).
+- Backend Agent enrollment bootstrap is in [Backend PR #148](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/148).
+- These PRs remain separate Draft work and must be reviewed/integrated in dependency order.
+- No live Steam round-trip, deployed API request, production deployment, real VPS enrollment, or production migration execution is claimed.

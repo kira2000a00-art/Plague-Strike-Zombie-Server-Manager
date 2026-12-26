@@ -1,85 +1,100 @@
 # Backend integration boundary
 
-## Existing Backend repository
+## Repositories and current implementation branches
 
-The current Backend is maintained separately in `kira2000a00-art/Plague-Strike-Server`.
+- Backend: `kira2000a00-art/Plague-Strike-Server`
+- Server Manager: `kira2000a00-art/Plague-Strike-Zombie-Server-Manager`
 
-Its existing community directory implementation includes:
+The Manager must use the Backend as the authority for identity, ownership, Agent credentials, server lifecycle and telemetry. It must not infer ownership from public server listings or accept owner IDs supplied by the browser.
 
-- normalized public server records in `src/contracts.ts`;
-- directory filtering and sorting in `src/directory.ts`;
-- read-only HTTP routes `GET /v1/servers` and `GET /v1/servers/status` in `src/http-handler.ts`;
-- refresh orchestration and snapshot storage described in the Backend README.
+## Owner authentication
 
-The public directory API is a browser/discovery data source. It is **not** an authenticated owner control API.
+The Manager browser flow is implemented in this repository's PR #4:
 
-## Important separation
+- Steam sign-in starts with a top-level navigation to `GET /v1/auth/steam/openid/start`.
+- The Backend verifies Steam OpenID and issues the existing `__Host-psz_session` Secure, HttpOnly cookie.
+- Manager confirms the cookie-backed session through `GET /v1/session/csrf`.
+- Sign-out uses `POST /v1/session/revoke` and the in-memory CSRF token.
 
-The Backend architecture explicitly separates:
+Backend Steam OpenID source implementation is in [Backend PR #146](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/146). It is still an open draft PR; it is not evidence that the deployed Backend supports the flow.
 
-1. **Official Dedicated Server fleet** — matchmaking allocations and official match lifecycle.
-2. **Community Server Directory** — public discovery of community-operated servers.
-3. **Server Manager control plane** — owner authentication, server ownership, VPS Agent pairing, status/telemetry and authorized administrative commands.
+## Owner community-server listing
 
-The third area is the responsibility of this Server Manager project and requires new, reviewed contracts. It must not be inferred from the public directory routes.
+The Manager uses the separate owner-scoped contract in `src/contracts/community-server.ts` and client in `src/api/community-servers.ts`.
 
-## Current integration status
+Endpoint:
 
-| Capability | Existing evidence | Server Manager status |
-|---|---|---|
-| Public community server listing | `GET /v1/servers` | Not connected |
-| Directory status | `GET /v1/servers/status` | Not connected |
-| Owner sign-in / session | Backend has account/session modules | No owner-role contract confirmed |
-| Community server ownership binding | Not confirmed in inspected directory contract | Not implemented |
-| VPS Agent enrollment / pairing | Not confirmed as an implemented community-manager flow | Not implemented |
-| Agent heartbeat and telemetry for community servers | Not confirmed in inspected directory API | Not implemented |
-| Start / stop / restart / update commands for community servers | Not confirmed | Not implemented |
-| Admins, bans and live console for community servers | Not confirmed | Not implemented |
+```http
+GET /v1/community-servers/owned
+Accept: application/json
+Cookie: __Host-psz_session=...
+```
 
-## Integration rules
+Expected response:
 
-- Do not reuse official matchmaking server credentials as community owner credentials.
-- Do not expose internal orchestrator HMAC routes to browsers.
-- Do not treat a public directory record or Steam server-list record as proof of server ownership.
-- Do not send privileged commands directly from the browser to a VPS.
-- Do not display simulated online status, player counts, CPU, memory or command success.
-- The Backend must authenticate the owner, authorize access to the exact server, record an audit event and relay a narrowly scoped command to an authenticated Agent.
-- Agent enrollment must use a short-lived, single-use pairing flow; the exact protocol must be designed and reviewed before implementation.
-- Any new Backend endpoints or database changes belong in the Backend repository, with its own architecture update, migrations and tests. They are not to be silently duplicated here.
+```json
+{
+  "servers": [
+    {
+      "communityServerId": "UUID",
+      "name": "Community server",
+      "createdAt": "ISO-8601 timestamp",
+      "revokedAt": null,
+      "agentVersion": null,
+      "serverProcessState": "unknown",
+      "serverBuild": null,
+      "currentMap": null,
+      "currentMode": null,
+      "playerCount": null,
+      "lastSeenAt": null,
+      "heartbeatFresh": false,
+      "agentCredentialActive": false,
+      "publicListing": {
+        "enabled": false,
+        "address": null,
+        "gamePort": null,
+        "queryPort": null,
+        "maxPlayers": null,
+        "region": "unknown",
+        "passwordProtected": false,
+        "tags": []
+      }
+    }
+  ]
+}
+```
 
-## Next implementation gate
+The example is a schema illustration, not live server data. The Manager validates the response at runtime and renders only values returned by the Backend. No mock server records or simulated telemetry are used.
 
-Before connecting the UI to live data, inspect the Backend's current HTTP router and session contracts, then propose a dedicated community-owner/Agent control-plane contract. The contract must specify identity, ownership, roles, pairing, heartbeat, command allowlist, acknowledgements, audit events, replay protection, timeouts and revocation.
+The owner-list handler, PostgreSQL query, owner listing update route and migration 065 are implemented separately in [Backend PR #147](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/147), based on the integration branch containing the Linux Agent and provisioning hardening. PR #147 remains an open draft. The older [Backend PR #88](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/88) is not the integration base because its migration IDs collide with the current migration sequence. The Manager integration in PR #4 is therefore source-level work awaiting compatible Backend changes to be integrated and deployed.
 
-No production integration is claimed by this document.
+## Browser security and deployment
 
-## Owner session integration prerequisites
+- Set `VITE_PSZ_API_ORIGIN` to the exact public HTTPS Backend origin at Manager build time.
+- Configure the Backend with the exact Manager origin in its credentialed CORS allowlist.
+- Proposed origins are `https://manager.plague-strike-zombie.com` and `https://api.plague-strike-zombie.com`; they are placeholders, not verified registrations or deployments.
+- These proposed sibling subdomains are same-site, which is compatible with the current `SameSite=Lax` session cookie policy.
+- Session tokens must never be read by JavaScript or stored in local/session storage.
+- The CSRF token is held only in React memory and is sent in the `x-psz-csrf` header for the owner-list cookie request and state-changing cookie-authenticated requests.
+- The owner list is read-only. The Manager must not call privileged Agent command endpoints directly from the browser.
 
-The Backend session foundation uses an opaque session credential. Browser login is expected to receive the `__Host-psz_session` cookie with `Secure`, `HttpOnly`, `Path=/` and `SameSite=Lax`; frontend JavaScript must never read or persist this credential. The Backend session authenticator also supports Bearer transport for native clients, but the browser Manager must not invent or extract a Bearer token from an HttpOnly cookie.
+The Backend owner handler independently authenticates the session, resolves the account identity server-side, rate-limits the owner request and returns only that account's servers. The Manager does not send an owner/account identifier as an authorization claim.
 
-The owner-list API client sends browser credentials using Fetch `credentials: "include"` by default. This requires the deployed Backend application router to be configured with the exact Manager HTTPS origin in its allowlist; the router's credentialed CORS response must remain origin-specific (never `*`). Cookie SameSite policy still applies, so deployment origins must be compatible with the configured cookie policy.
+## Scope and limitations
 
-The Backend router exposes `GET /v1/session/csrf` for cookie-session clients. It is needed before cookie-authenticated state-changing requests, which must send the returned token in `x-psz-csrf`. The owner-list `GET /v1/community-servers/owned` is read-only; the community handler rejects cross-site cookie requests. The Manager must not treat a successful CORS preflight as authentication.
+The current Manager work displays owner server metadata, process state, player count and heartbeat freshness when the Backend returns them. It does not yet implement:
 
-The community routes are optional dependencies of the Backend application router. A source-level route definition does not prove that a deployed service has mounted the community handler or configured its PostgreSQL store, session authenticator, CSRF verifier, trusted client metadata and rate limiter.
+- VPS Agent pairing/enrollment UI;
+- start, stop, restart or update commands;
+- live console, admin management or bans;
+- CPU/memory telemetry, unless a future reviewed Backend contract exposes it.
 
-### Current Manager gate
+These capabilities require their own Backend contracts, authorization checks, audit records, Agent command lifecycle and tests. Do not display simulated values or claim these controls are available.
 
-The Manager frontend currently has no login flow, session-state provider, Backend-origin configuration or sign-out flow. The API client is intentionally not called by the UI until those pieces are implemented and the deployed Backend route is confirmed. No live owner authentication or server listing is claimed.
+## Verification status
 
-## Browser sign-in: unresolved provider-proof boundary
-
-Do not add a Steam sign-in button that calls `POST /v1/auth/steam` from the browser without a provider-proof implementation. The current Backend Steam handler accepts a `platformProof` string and passes it to the Steam verifier; the verifier contract is for a Steam Web API authentication ticket. The browser Manager has no Steamworks runtime and cannot mint that game-client ticket by itself.
-
-The Backend Steam handler does support browser cookie delivery after a valid proof is submitted: when an allowlisted `Origin` is present, it sets the `__Host-psz_session` HttpOnly cookie and omits the raw session token from JSON. This is only the session-issuance transport; it does not implement the browser's Steam identity proof acquisition or callback.
-
-A browser-oriented Steam OpenID 2.0 flow is a distinct protocol and must be implemented and verified server-side. It must validate the OpenID response with Steam, derive the SteamID only from the verified provider response, then resolve/create the canonical PSZ account and issue the same HttpOnly session cookie. It must not accept a client-supplied SteamID, trust a redirect parameter without provider verification, or repurpose the Steam Web API ticket endpoint with OpenID fields.
-
-### Gate before implementing the Manager login UI
-
-1. Implement or identify a dedicated Backend browser-login route using Steam OpenID 2.0 (or another explicitly approved browser-capable identity provider).
-2. Add Backend tests for signature/return_to/realm validation, replay protection, exact Origin policy, account resolution and HttpOnly cookie issuance.
-3. Confirm the deployed Backend mounts that route and has the required Steam configuration and rate limiting.
-4. Only then add the Manager sign-in, session check, sign-out and owner-server list flow.
-
-Current repository evidence: Manager has no login/session modules, no Backend-origin environment configuration and no dependency lockfile. Its package build script is `tsc --noEmit && vite build`, but no build was executed in this review. Therefore this change intentionally does not add a non-functional login UI or fabricate a browser authentication proof.
+- Manager UI and API client are in [Manager PR #4](https://github.com/kira2000a00-art/Plague-Strike-Zombie-Server-Manager/pull/4).
+- Owner API implementation is in [Backend PR #147](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/147), stacked on the current integration branch.
+- Steam OpenID implementation is in [Backend PR #146](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/146).
+- All three PRs remain separate and must be reviewed/integrated in dependency order.
+- No live Steam round-trip, deployed API request, production deployment, or migration execution is claimed.

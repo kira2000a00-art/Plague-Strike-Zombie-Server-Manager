@@ -1,5 +1,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
+import { SteamAuthControl } from "./components/SteamAuthControl";
+import { CommunityServerList } from "./components/CommunityServerList";
 import {
   Activity,
   Ban,
@@ -34,6 +36,8 @@ const navigation: { id: Section; label: string; icon: typeof LayoutDashboard }[]
 
 function App() {
   const [section, setSection] = useState<Section>("overview");
+  const [authenticated, setAuthenticated] = useState(false);
+  const [sessionCsrfToken, setSessionCsrfToken] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const currentSection = navigation.find((item) => item.id === section);
@@ -76,7 +80,7 @@ function App() {
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="connection-indicator"><span className="connection-dot" /> Backend not connected</div>
+          <div className="connection-indicator"><span className={`connection-dot ${authenticated ? "connection-dot-online" : ""}`} /> {authenticated ? "Owner session active" : "Backend not connected"}</div>
           <div className="sidebar-version">SERVER MANAGER <span>0.1.0</span></div>
         </div>
       </aside>
@@ -92,7 +96,7 @@ function App() {
           <div className="topbar-right">
             <span className="environment-tag"><span /> CONTROL PANEL</span>
             <button className="help-button" aria-label="Help"><CircleHelp size={18} /></button>
-            <div className="user-avatar">PS</div>
+            <SteamAuthControl onSessionChange={(active, token) => { setAuthenticated(active); setSessionCsrfToken(token); }} />
           </div>
         </header>
 
@@ -103,7 +107,7 @@ function App() {
               <h1>{currentSection?.label ?? "Overview"}</h1>
               <p>Manage your Plague-Strike-Zombie dedicated servers.</p>
             </div>
-            <div className="heading-status"><span className="status-dot" /> NOT CONNECTED</div>
+            <div className={`heading-status ${authenticated ? "heading-status-online" : ""}`}><span className="status-dot" /> {authenticated ? "OWNER SESSION ACTIVE" : "NOT CONNECTED"}</div>
           </div>
 
           {section === "overview" ? (
@@ -111,8 +115,8 @@ function App() {
               <section className="notice-panel">
                 <div className="notice-icon"><Radio size={19} /></div>
                 <div className="notice-copy">
-                  <strong>Backend connection is not configured</strong>
-                  <p>This control panel is an initial interface shell. Connect the Server Manager API to load real server data and enable controls.</p>
+                  <strong>{authenticated ? "Steam owner session is active" : "Backend connection is not configured"}</strong>
+                  <p>{authenticated ? "Your account is authenticated. The Manager is loading your owner-scoped community server records from the Backend." : "Sign in with Steam to establish an owner session and load your registered community servers."}</p>
                 </div>
                 <span className="notice-tag">SETUP REQUIRED</span>
               </section>
@@ -129,18 +133,7 @@ function App() {
                 <Metric icon={<Cpu size={18} />} label="CPU / MEMORY" value="—" detail="No agent telemetry" />
               </section>
 
-              <section className="server-panel">
-                <div className="panel-heading">
-                  <div><h2>Dedicated servers</h2><p>Registered community server instances</p></div>
-                  <button className="primary-button" disabled title="Available after Backend integration">＋ Add server</button>
-                </div>
-                <div className="empty-state">
-                  <div className="empty-icon"><HardDrive size={23} /></div>
-                  <strong>No servers connected</strong>
-                  <p>When a VPS Server Agent is paired with your account, its server will appear here.</p>
-                  <span className="empty-hint">SERVER REGISTRY · WAITING FOR AGENT</span>
-                </div>
-              </section>
+              <CommunityServerList authenticated={authenticated} csrfToken={sessionCsrfToken} />    </section>
 
               <section className="lower-grid">
                 <div className="info-panel">

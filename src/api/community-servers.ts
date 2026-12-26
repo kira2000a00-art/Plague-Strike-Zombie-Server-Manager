@@ -1,6 +1,7 @@
 import type {
   PSCommunityServer,
   PSCommunityServerListResponse,
+  PSCommunityServerPublicListing,
   PSCommunityServerProcessState,
   PSCommunityServerRegion,
 } from "../contracts/community-server";
@@ -150,4 +151,72 @@ export async function getOwnedCommunityServers(
   }
 
   return payload.servers;
+}
+
+/**
+ * Updates public directory settings for one server owned by the current session.
+ * Cookie sessions must include the Backend-issued x-psz-csrf header.
+ */
+export async function updateCommunityServerListing(
+  apiOrigin: string,
+  communityServerId: string,
+  listing: PSCommunityServerPublicListing,
+  requestInit: RequestInit = {},
+  fetcher: typeof fetch = fetch,
+): Promise<void> {
+  let origin: URL;
+  try {
+    origin = new URL(apiOrigin);
+  } catch {
+    throw new TypeError("Community Server API origin must be an absolute HTTPS URL.");
+  }
+  if (origin.protocol !== "https:" || origin.username || origin.password ||
+      origin.pathname !== "/" || origin.search || origin.hash) {
+    throw new TypeError("Community Server API origin must be an exact HTTPS origin.");
+  }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(communityServerId)) {
+    throw new TypeError("Community Server ID is invalid.");
+  }
+
+  const headers = new Headers(requestInit.headers);
+  headers.set("accept", "application/json");
+  headers.set("content-type", "application/json");
+  const response = await fetcher(
+    new URL(`/v1/community-servers/${communityServerId}/listing`, origin),
+    {
+      ...requestInit,
+      method: "PUT",
+      credentials: requestInit.credentials ?? "include",
+      headers,
+      body: JSON.stringify(listing),
+    },
+  );
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new CommunityServerApiError(
+      "Community Server API returned an invalid JSON response.",
+      response.status,
+      null,
+    );
+  }
+  if (!response.ok) {
+    const errorCode = isRecord(payload) && typeof payload.error === "string"
+      ? payload.error
+      : null;
+    throw new CommunityServerApiError(
+      errorCode ?? `Community Server API request failed (HTTP ${response.status}).`,
+      response.status,
+      errorCode,
+    );
+  }
+  if (!isRecord(payload) || payload.updated !== true) {
+    throw new CommunityServerApiError(
+      "Community Server API did not confirm the listing update.",
+      response.status,
+      "INVALID_RESPONSE",
+    );
+  }
 }

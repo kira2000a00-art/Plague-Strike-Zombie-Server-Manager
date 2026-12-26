@@ -20,7 +20,7 @@ The Manager browser flow is implemented in Manager PR #4:
 
 Backend Steam OpenID source implementation is in [Backend PR #146](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/146). It remains an open Draft PR; it is not evidence that the deployed Backend supports the flow.
 
-**Integration dependency:** Backend PR #146 currently targets `main`, while Backend PRs #147 and #148 target `integration/backend-pr95-plus-directory-containment`. They are separate source branches, not one combined Backend revision. Before a live Manager test or deployment, these changes must be integrated into one reviewed Backend branch, with conflicts resolved and CI run against that combined commit. Individual PR build success does not verify the combined runtime.
+**Integrated Backend source:** Backend PR #154 now combines the owner-listing API (PR #147), Linux Agent enrollment/bootstrap (PR #148), and Steam OpenID (PR #146) on `integration/backend-full-with-steam-openid`. The combined head verified by Backend CI is `2387adcc5eaea34ca1b3bd9d17f4aa61c43cca0d`. This is a source-level integration on a Draft PR, not a deployed service. The Manager must use a Backend deployment built from this reviewed combined revision (or a later reviewed descendant) before live testing.
 
 ## Owner community-server listing
 
@@ -124,8 +124,8 @@ These capabilities require separate Backend contracts, authorization checks, aud
 
 - Manager authentication, owner-list UI and listing editor are in [Manager PR #4](https://github.com/kira2000a00-art/Plague-Strike-Zombie-Server-Manager/pull/4).
 - Manager pairing UI is in [Manager PR #5](https://github.com/kira2000a00-art/Plague-Strike-Zombie-Server-Manager/pull/5).
-- Backend owner listing API and migration 065 are in [Backend PR #147](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/147).
-- Backend Steam OpenID implementation is in [Backend PR #146](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/146).
-- Backend Agent enrollment bootstrap is in [Backend PR #148](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/148).
-- These PRs remain separate Draft work and must be reviewed/integrated in dependency order.
+- Backend owner listing, Steam OpenID and Agent enrollment are combined in [Backend PR #154](https://github.com/kira2000a00-art/Plague-Strike-Server/pull/154), head `2387adcc5eaea34ca1b3bd9d17f4aa61c43cca0d`.
+- Backend CI for that exact combined SHA passed: [Server Directory CI run #4311](https://github.com/kira2000a00-art/Plague-Strike-Server/actions/runs/51874278219), including TypeScript, production build, tests, PostgreSQL 19 backup/restore and Linux Agent checks.
+- Manager PR #5 build passed at its exact head `22b7bd94b1ad31a0db1c8b5f29086270d662e0c9`: [Manager CI run #51873648600](https://github.com/kira2000a00-art/Plague-Strike-Zombie-Server-Manager/actions/runs/51873648600).
+- Both PRs remain Draft. These checks establish source build/test results only; no live Steam round-trip, deployed API request, production deployment, real VPS enrollment or production migration execution is claimed.
 - No live Steam round-trip, deployed API request, production deployment, real VPS enrollment, or production migration execution is claimed.

@@ -135,7 +135,7 @@ function App() {
               </section>
 
               <CommunityServerList authenticated={authenticated} csrfToken={sessionCsrfToken} />
-              {authenticated && sessionCsrfToken && <CommunityAgentPairing csrfToken={sessionCsrfToken} />}    </section>
+              {authenticated && sessionCsrfToken && <CommunityAgentPairing csrfToken={sessionCsrfToken} />}
 
               <section className="lower-grid">
                 <div className="info-panel">

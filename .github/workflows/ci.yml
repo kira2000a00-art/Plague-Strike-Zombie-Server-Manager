@@ -1,10 +1,11 @@
 name: Manager CI
 
 on:
+  # Run on the default integration branch directly. Feature branches are
+  # validated by pull_request below, avoiding duplicate runs for each PR push.
   push:
     branches:
       - main
-      - feature/**
   pull_request:
 
 permissions:

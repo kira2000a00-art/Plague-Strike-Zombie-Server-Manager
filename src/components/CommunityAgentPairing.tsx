@@ -110,6 +110,7 @@ export function CommunityAgentPairing({ csrfToken }: { csrfToken: string }) {
           <p className="pairing-note">The Agent exchanges this code directly with the Backend. Its long-lived credential is returned to the Agent, not to this Manager page.</p>
         </div>
       )}
+      {!challenge && copyStatus && <p className="pairing-copy-status" role="status">{copyStatus}</p>}
     </section>
   );
 }

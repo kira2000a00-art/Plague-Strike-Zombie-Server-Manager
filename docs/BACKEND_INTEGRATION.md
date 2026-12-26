@@ -1,54 +1,64 @@
 # Backend integration boundary
 
-## Existing Backend repository
+## Repositories
 
-The current Backend is maintained separately in `kira2000a00-art/Plague-Strike-Server`.
+The Server Manager UI is maintained in this repository. The Backend is maintained separately in `kira2000a00-art/Plague-Strike-Server`.
 
-Its existing community directory implementation includes:
+Backend changes (HTTP routes, authorization, persistence, migrations and Agent lifecycle) belong in the Backend repository. This repository owns the browser UI and its integration contract; it must not duplicate Backend business logic.
 
-- normalized public server records in `src/contracts.ts`;
-- directory filtering and sorting in `src/directory.ts`;
-- read-only HTTP routes `GET /v1/servers` and `GET /v1/servers/status` in `src/http-handler.ts`;
-- refresh orchestration and snapshot storage described in the Backend README.
+## Strict separation
 
-The public directory API is a browser/discovery data source. It is **not** an authenticated owner control API.
+The Backend has three distinct areas:
 
-## Important separation
+1. **Official Dedicated Server fleet** — matchmaking allocation, admission and official match lifecycle.
+2. **Community Agent control plane** — owner pairing, Agent identity, heartbeat and command delivery for owner-operated VPS servers.
+3. **Community Server Directory** — public, read-only discovery of community servers.
 
-The Backend architecture explicitly separates:
+The Manager must use the Community Agent control plane for owner operations. A public directory record is not proof of ownership and must never authorize management. Official matchmaking server credentials and internal orchestrator HMAC routes must never be exposed to the browser or reused as community-owner credentials.
 
-1. **Official Dedicated Server fleet** — matchmaking allocations and official match lifecycle.
-2. **Community Server Directory** — public discovery of community-operated servers.
-3. **Server Manager control plane** — owner authentication, server ownership, VPS Agent pairing, status/telemetry and authorized administrative commands.
+## Verified Backend state (repository inspection: 2026-12-19)
 
-The third area is the responsibility of this Server Manager project and requires new, reviewed contracts. It must not be inferred from the public directory routes.
-
-## Current integration status
-
-| Capability | Existing evidence | Server Manager status |
+| Capability | Backend evidence | Actual integration state |
 |---|---|---|
-| Public community server listing | `GET /v1/servers` | Not connected |
-| Directory status | `GET /v1/servers/status` | Not connected |
-| Owner sign-in / session | Backend has account/session modules | No owner-role contract confirmed |
-| Community server ownership binding | Not confirmed in inspected directory contract | Not implemented |
-| VPS Agent enrollment / pairing | Not confirmed as an implemented community-manager flow | Not implemented |
-| Agent heartbeat and telemetry for community servers | Not confirmed in inspected directory API | Not implemented |
-| Start / stop / restart / update commands for community servers | Not confirmed | Not implemented |
-| Admins, bans and live console for community servers | Not confirmed | Not implemented |
+| Public directory contracts and filtering | `src/contracts.ts`, `src/directory.ts` | Implemented as reusable code |
+| Legacy public directory handler | `src/http-handler.ts`, routes `GET /v1/servers` and `GET /v1/servers/status` | Handler exists, but is not wired into `createPostgresApiRuntime` / `src/server.ts`; do not assume these routes are served by the current API process |
+| New normalized directory read route | Backend PR #88, `GET /v1/community-servers` | Draft only; injectable handler, no production provider/runtime composition yet |
+| Owner pairing challenge | `POST /v1/community-agent/pairing-challenges` | Implemented in the Backend handler/runtime; uses the authenticated account session and CSRF validation for cookie sessions |
+| Agent enrollment | `POST /v1/community-agent/enroll` | Implemented in the Backend handler/runtime; single-use pairing challenge creates a community server identity and Agent credential |
+| Agent heartbeat | `POST /v1/community-agent/heartbeat` | Implemented with credential authentication, process-generation fencing and sequence validation |
+| Agent command polling / acknowledgement / result | `POST /v1/community-agent/commands/poll`, `.../{commandId}/ack`, `.../{commandId}/result` | Agent-side lifecycle endpoints exist |
+| Owner server listing / details / command creation | No complete owner-facing route confirmed in the inspected HTTP handler | Not implemented/verified |
+| Public listing metadata from Community Agent | Current heartbeat does not report public address, game/query ports, capacity, region, visibility or tags | Not implemented |
+| PostgreSQL-backed public directory provider and runtime composition | Not present in the inspected API runtime | Not implemented |
+| Browser UI integration | `src/App.tsx` | Not connected; frontend shell only |
+| Community Agent executable | No Agent binary/source in this repository | Not implemented |
 
-## Integration rules
+Backend PR #88: https://github.com/kira2000a00-art/Plague-Strike-Server/pull/88
 
-- Do not reuse official matchmaking server credentials as community owner credentials.
-- Do not expose internal orchestrator HMAC routes to browsers.
-- Do not treat a public directory record or Steam server-list record as proof of server ownership.
-- Do not send privileged commands directly from the browser to a VPS.
-- Do not display simulated online status, player counts, CPU, memory or command success.
-- The Backend must authenticate the owner, authorize access to the exact server, record an audit event and relay a narrowly scoped command to an authenticated Agent.
-- Agent enrollment must use a short-lived, single-use pairing flow; the exact protocol must be designed and reviewed before implementation.
-- Any new Backend endpoints or database changes belong in the Backend repository, with its own architecture update, migrations and tests. They are not to be silently duplicated here.
+The PR is a draft and must not be treated as a deployed API. Its current directory contract still uses a SteamID-shaped identifier; the Community Agent uses UUID server identities. These identifiers must be reconciled before a Community-Agent-backed public directory is implemented. Never fabricate a SteamID from a community server UUID.
 
-## Next implementation gate
+## Trust and integration rules
 
-Before connecting the UI to live data, inspect the Backend's current HTTP router and session contracts, then propose a dedicated community-owner/Agent control-plane contract. The contract must specify identity, ownership, roles, pairing, heartbeat, command allowlist, acknowledgements, audit events, replay protection, timeouts and revocation.
+- The browser is untrusted. It must never connect directly to a VPS Agent with privileged credentials.
+- The Backend is authoritative for account identity, server ownership, role checks, pairing, command authorization, audit records and revocation.
+- A successful browser request is not proof that a VPS command completed. Display the Backend/Agent acknowledgement and terminal execution result separately.
+- Do not infer owner authorization from a public directory record, a Steam server-list record, a server UUID supplied by the browser, or UI visibility.
+- Do not display simulated online status, player counts, CPU, memory or command success. Missing values must remain explicitly unavailable.
+- The Backend must authorize every owner operation against the exact community server and persist an audit event.
+- Agent credentials and pairing codes must never reach browser storage, browser logs, analytics or frontend source.
+- The Agent must use authenticated outbound TLS, a fixed operation allowlist and replay-resistant command handling. Do not accept arbitrary shell commands from the UI.
+- Do not expose internal official-server orchestration routes to the Manager.
 
-No production integration is claimed by this document.
+## Integration gates
+
+Before connecting live server data or controls, complete and review these Backend contracts:
+
+1. A stable neutral community `serverId` and public-listing metadata schema (address, game port, optional query port, capacity, region, password flag, tags and explicit visibility).
+2. Heartbeat validation and persistence for those fields; public listing must include only explicitly listed, healthy and sufficiently fresh servers.
+3. A production-safe PostgreSQL directory provider/snapshot strategy and composition in the running API runtime. A process-local file snapshot is not a multi-instance production store.
+4. Owner-facing server list/details and typed command-creation routes, with per-server authorization, role policy, rate limits, idempotency and audit.
+5. Explicit status/timeout semantics for Agent heartbeat, command delivery, acknowledgement, result and revocation.
+6. Integration tests covering ownership isolation, unlisted/stale/offline filtering, invalid metadata, duplicate/replayed commands and fail-closed behavior.
+7. A separately reviewed Agent release, packaging, secure credential storage, update integrity and rollback strategy.
+
+Only after these gates pass should the Manager connect live controls. Until then, the UI must remain read-only/mock-free and clearly show unavailable or not-yet-connected states.
